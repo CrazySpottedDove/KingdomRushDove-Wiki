@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { escHtml } from '../utils/markdown'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { t } from '../i18n'
 
 interface Commit {
@@ -17,6 +16,8 @@ const list = ref<Commit[]>([])
 const totalPages = ref(0)
 const hasMore = ref(false)
 const loading = ref(true)
+const failed = ref(false)
+let pendingLoad: AbortController | undefined
 
 const pageButtons = computed(() => {
   const total = totalPages.value
@@ -38,13 +39,27 @@ const pageButtons = computed(() => {
 })
 
 async function load() {
+  pendingLoad?.abort()
+  const request = new AbortController()
+  pendingLoad = request
   loading.value = true
-  const res = await fetch(`/commits_history?page=${page.value}&per_page=${PER_PAGE}`)
-  const j = await res.json()
-  totalPages.value = j.total_pages
-  hasMore.value = j.has_more
-  list.value = j.commits
-  loading.value = false
+  failed.value = false
+  try {
+    const res = await fetch(`/commits_history?page=${page.value}&per_page=${PER_PAGE}`, { signal: request.signal })
+    if (!res.ok) throw new Error(String(res.status))
+    const result = await res.json()
+    if (request.signal.aborted) return
+    totalPages.value = result.total_pages
+    hasMore.value = result.has_more
+    list.value = result.commits
+  } catch {
+    if (!request.signal.aborted) failed.value = true
+  } finally {
+    if (pendingLoad === request) {
+      loading.value = false
+      pendingLoad = undefined
+    }
+  }
 }
 
 function goTo(n: number) {
@@ -55,6 +70,7 @@ function goTo(n: number) {
 }
 
 onMounted(load)
+onUnmounted(() => pendingLoad?.abort())
 </script>
 
 <template>
@@ -66,17 +82,23 @@ onMounted(load)
 
     <div id="list">
       <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
-      <div v-for="c in list" :key="c.hash" class="commit">
-        <div class="commit-msg">{{ escHtml(c.message) }}</div>
-        <div class="commit-meta">
-          <span class="commit-hash">{{ c.hash.slice(0, 8) }}</span>
-          <span>{{ escHtml(c.author) }}</span>
-          <span>{{ escHtml(c.date) }}</span>
-        </div>
+      <div v-else-if="failed" class="load-error" role="alert">
+        {{ t('common.load_failed') }}
+        <button class="btn" @click="load">{{ t('common.retry') }}</button>
       </div>
+      <template v-else>
+        <div v-for="c in list" :key="c.hash" class="commit">
+          <div class="commit-msg">{{ c.message }}</div>
+          <div class="commit-meta">
+            <span class="commit-hash">{{ c.hash.slice(0, 8) }}</span>
+            <span>{{ c.author }}</span>
+            <span>{{ c.date }}</span>
+          </div>
+        </div>
+      </template>
     </div>
 
-    <div class="pagination">
+    <div v-if="totalPages > 1" class="pagination">
       <button class="btn" :disabled="page <= 1" @click="goTo(page - 1)">‹ {{ t('common.prev') }}</button>
       <div id="page-nums">
         <template v-for="p in pageButtons" :key="p">
@@ -107,6 +129,8 @@ onMounted(load)
 .jump-input { width: 56px; text-align: center; min-width: unset; }
 #page-nums { display: flex; gap: 6px; flex-wrap: wrap; }
 .page-info { font-size: 0.85rem; color: var(--text-dim); margin-left: 4px; }
+.load-error { color: var(--danger); }
+.load-error .btn { margin-inline-start: 6px; }
 .loading { color: var(--text-dim); padding: 20px 0; font-size: 0.9rem; }
 .btn.active { border-color: var(--accent); background: #1c3150; color: var(--accent); }
 </style>

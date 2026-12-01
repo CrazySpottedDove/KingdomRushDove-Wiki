@@ -72,11 +72,10 @@ export const zhCN = {
   'home.ipv6.before': '如可访问 IPv6 网络，请优先使用',
   'home.ipv6.link': 'IPv6 官网',
   'home.ipv6.after': '，IPv4 官网网速较慢。',
+  'home.download.note': '游戏本体可通过上方网盘或交流 QQ 群 698678477 获取。其他来源均为非官方渠道，无法保证时效性和安全性。',
   'home.download.title': '下载说明',
-  'home.download.before': '为减轻服务器网络带宽压力，提供更稳定的插件服务和更新服务，现已不支持通过服务器下载游戏本体。可尝试从',
   'home.download.link': '夸克网盘链接',
   'home.download.link_gofile': 'Gofile 网盘链接',
-  'home.download.after': '，或进入交流 QQ 群 698678477 获取资源。其余获取渠道均为非官方渠道，不保证时效性和安全性。',
   'home.donate.title': '赞赏',
   'home.donate.body': '如果你觉得做得不错，请作者喝杯牢大茶吧，这是对我很好的鼓励！',
   'home.donate.alt': '微信赞赏码',
@@ -102,6 +101,7 @@ export const zhCN = {
   'file.empty_dir': '（此目录为空）',
 
   // ── Wiki ─────────────────────────────────
+  'wiki.contents': 'Wiki 目录',
   'wiki.home': 'Wiki 首页',
   'wiki.overview': '概览',
   'wiki.not_found_title': '页面未找到',

@@ -17,7 +17,8 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  toggle: [name: string]
+  toggle: [path: string]
+  navigate: []
 }>()
 
 const route = useRoute()
@@ -30,30 +31,34 @@ function isActive(path: string) {
 <template>
   <div>
     <template v-if="entry.is_dir">
-      <div
+      <button
+        type="button"
         class="sidebar-item"
-        :class="{ active: isActive(entry.path), expanded: expanded.has(entry.name) }"
+        :class="{ active: isActive(entry.path), expanded: expanded.has(entry.path) }"
         :style="{ paddingLeft: depth * 12 + 12 + 'px' }"
-        @click="emit('toggle', entry.name)"
+        :aria-expanded="expanded.has(entry.path)"
+        @click="emit('toggle', entry.path)"
       >
-        <span class="sidebar-icon">{{ expanded.has(entry.name) ? '📂' : '📁' }}</span>
+        <span class="sidebar-icon">{{ expanded.has(entry.path) ? '📂' : '📁' }}</span>
         <span class="sidebar-label">{{ entry.title || entry.name }}</span>
-      </div>
-      <div v-if="expanded.has(entry.name)" class="sidebar-children">
+      </button>
+      <div v-if="expanded.has(entry.path)" class="sidebar-children">
         <router-link
           :to="entry.path"
           class="sidebar-child sidebar-child-index"
           :class="{ active: route.path === entry.path }"
+          @click="emit('navigate')"
         >
           📖 {{ t('wiki.overview') }}
         </router-link>
         <SidebarNode
           v-for="c in entry.children"
-          :key="c.name"
+          :key="c.path"
           :entry="c"
           :depth="depth + 1"
           :expanded="expanded"
           @toggle="emit('toggle', $event)"
+          @navigate="emit('navigate')"
         />
       </div>
     </template>
@@ -63,6 +68,7 @@ function isActive(path: string) {
       class="sidebar-item sidebar-link-item"
       :style="{ paddingLeft: depth * 12 + 12 + 'px' }"
       :class="{ active: route.path === entry.path }"
+      @click="emit('navigate')"
     >
       <span class="sidebar-icon">📄</span>
       {{ entry.title || entry.name }}
@@ -82,6 +88,7 @@ function isActive(path: string) {
   color: var(--text-dim);
   transition: background .15s;
 }
+button.sidebar-item { width: 100%; border: 0; background: transparent; text-align: start; font-family: inherit; }
 .sidebar-item:hover { background: var(--surface); color: var(--text); }
 .sidebar-item.active { color: var(--accent); font-weight: 600; }
 .sidebar-link-item { text-decoration: none; cursor: pointer; }

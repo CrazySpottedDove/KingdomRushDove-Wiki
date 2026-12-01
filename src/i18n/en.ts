@@ -69,13 +69,10 @@ export const en: Record<MessageKey, string> = {
   'home.ipv6.before': 'If you have IPv6 access, please prefer the',
   'home.ipv6.link': 'IPv6 site',
   'home.ipv6.after': '; the IPv4 site is slower.',
+  'home.download.note': 'Get the game from the links above or QQ group 698678477. Other sources are unofficial, and their availability and safety cannot be guaranteed.',
   'home.download.title': 'Download',
-  'home.download.before':
-    'To reduce bandwidth pressure and keep the plugin and update services stable, downloading the game itself from this server is no longer supported. You can get it from the',
   'home.download.link': 'Quark drive link',
   'home.download.link_gofile': 'Gofile link',
-  'home.download.after':
-    ', or join the QQ group 698678477. Any other source is unofficial, and its availability and safety cannot be guaranteed.',
   'home.donate.title': 'Donate',
   'home.donate.body': 'If you like this project, please buy the author a cup of tea — it encourages me a lot!',
   'home.donate.alt': 'WeChat donation QR code',
@@ -103,6 +100,7 @@ export const en: Record<MessageKey, string> = {
   'file.empty_dir': '(This directory is empty)',
 
   // ── Wiki ─────────────────────────────────
+  'wiki.contents': 'Wiki contents',
   'wiki.home': 'Wiki Home',
   'wiki.overview': 'Overview',
   'wiki.not_found_title': 'Page not found',

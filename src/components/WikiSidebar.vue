@@ -10,13 +10,26 @@ const { locale } = useI18n()
 const entries = ref<WikiEntry[]>([])
 const expanded = ref<Set<string>>(new Set())
 
-function isActive(path: string) {
-  return route.path === path || route.path.startsWith(path + '/')
+const menuOpen = ref(false)
+const menuButton = ref<HTMLButtonElement | null>(null)
+
+function toggle(path: string) {
+  if (expanded.value.has(path)) expanded.value.delete(path)
+  else expanded.value.add(path)
 }
 
-function toggle(name: string) {
-  if (expanded.value.has(name)) expanded.value.delete(name)
-  else expanded.value.add(name)
+function expandActive(list: WikiEntry[]) {
+  for (const entry of list) {
+    if (!entry.is_dir || (route.path !== entry.path && !route.path.startsWith(entry.path + '/'))) continue
+    expanded.value.add(entry.path)
+    expandActive(entry.children)
+  }
+}
+
+function closeMenu() {
+  if (!menuOpen.value) return
+  menuOpen.value = false
+  menuButton.value?.focus()
 }
 
 async function loadSidebar() {
@@ -24,21 +37,16 @@ async function loadSidebar() {
     const resp = await fetch(`/api/wiki/sidebar?lang=${locale.value}`)
     if (resp.ok) {
       entries.value = await resp.json()
-      const currentPath = route.path
-      function autoExpand(list: WikiEntry[]) {
-        for (const e of list) {
-          if (currentPath.startsWith(e.path)) {
-            expanded.value.add(e.name)
-            autoExpand(e.children)
-          }
-        }
-      }
-      autoExpand(entries.value)
+      expandActive(entries.value)
     }
   } catch { /* ignore */ }
 }
 
 onMounted(loadSidebar)
+watch(() => route.path, () => {
+  closeMenu()
+  expandActive(entries.value)
+})
 // 切换语言后目录标题要跟着换（en 走 frontend/wiki/en 树）
 watch(locale, () => {
   expanded.value.clear()
@@ -47,19 +55,25 @@ watch(locale, () => {
 </script>
 
 <template>
-  <nav class="wiki-sidebar">
-    <router-link to="/wiki" class="sidebar-home" :class="{ active: route.path === '/wiki' }">
-      🏠 {{ t('wiki.home') }}
-    </router-link>
-    <SidebarNode
-      v-for="e in entries"
-      :key="e.name"
-      :entry="e"
-      :depth="0"
-      :expanded="expanded"
-      @toggle="toggle"
-    />
-  </nav>
+  <aside class="wiki-sidebar">
+    <button ref="menuButton" type="button" class="btn wiki-menu" aria-controls="wiki-nav-tree" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+      {{ t('wiki.contents') }} <span aria-hidden="true">{{ menuOpen ? '▴' : '▾' }}</span>
+    </button>
+    <nav id="wiki-nav-tree" :aria-label="t('wiki.contents')" :class="{ expanded: menuOpen }" @keydown.esc="closeMenu">
+      <router-link to="/wiki" class="sidebar-home" :class="{ active: route.path === '/wiki' }" @click="closeMenu">
+        🏠 {{ t('wiki.home') }}
+      </router-link>
+      <SidebarNode
+        v-for="e in entries"
+        :key="e.path"
+        :entry="e"
+        :depth="0"
+        :expanded="expanded"
+        @toggle="toggle"
+        @navigate="closeMenu"
+      />
+    </nav>
+  </aside>
 </template>
 
 <style scoped>
@@ -67,8 +81,10 @@ watch(locale, () => {
   width: 200px;
   flex-shrink: 0;
   position: sticky;
-  top: 60px;
-  max-height: calc(100vh - 80px);
+  top: 62px;
+}
+.wiki-sidebar nav {
+  max-height: calc(100dvh - 80px);
   overflow-y: auto;
   padding: 8px 0;
 }
@@ -84,15 +100,17 @@ watch(locale, () => {
 }
 .sidebar-home:hover, .sidebar-home.active { background: var(--surface); }
 
+.wiki-menu { display: none; }
+
 @media (max-width: 768px) {
-  .wiki-sidebar {
-    position: static;
-    width: 100%;
-    max-height: 40vh;
-    top: auto;
-    overflow-y: auto;
-    border-bottom: 1px solid var(--border);
-    margin-bottom: 8px;
+  .wiki-sidebar { position: static; width: 100%; }
+  .wiki-menu { display: inline-block; min-height: 40px; }
+  .wiki-sidebar nav { display: none; }
+  .wiki-sidebar nav.expanded {
+    display: block;
+    max-height: 40dvh;
+    margin-top: 8px;
+    border-block: 1px solid var(--border);
   }
 }
 </style>

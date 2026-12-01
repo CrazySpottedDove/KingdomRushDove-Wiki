@@ -3,10 +3,15 @@ import { t } from '../i18n'
 </script>
 
 <template>
-  <div class="page-wrap" style="max-width:900px;margin:0 auto;padding:0 16px 60px;">
-    <header>
+  <main class="page-wrap home">
+    <header class="home-intro">
       <h1>{{ t('site.title') }}</h1>
       <p>{{ t('site.subtitle') }}</p>
+      <div class="download-actions" :aria-label="t('home.download.title')">
+        <a class="btn btn-primary" href="https://pan.quark.cn/s/f79b8c288102?pwd=V2Ec">{{ t('home.download.link') }}</a>
+        <a class="btn" href="https://gofile.io/d/KAhQNDPe">{{ t('home.download.link_gofile') }}</a>
+      </div>
+      <p class="download-note">{{ t('home.download.note') }}</p>
     </header>
 
     <div class="notice">
@@ -16,10 +21,10 @@ import { t } from '../i18n'
 
     <h2 class="sec">{{ t('home.index.title') }}</h2>
     <div class="nav-grid">
-      <a class="nav-card" href="/_assets">
+      <router-link class="nav-card" to="/_assets">
         <div class="icon">🎨</div>
         <div class="label">{{ t('home.card.assets') }}</div>
-      </a>
+      </router-link>
       <router-link class="nav-card" to="/history">
         <div class="icon">📋</div>
         <div class="label">{{ t('home.card.history') }}</div>
@@ -40,11 +45,6 @@ import { t } from '../i18n'
         <div class="icon">📰</div>
         <div class="label">{{ t('home.card.changelog') }}</div>
       </router-link>
-    </div>
-
-    <h2 class="sec">{{ t('home.download.title') }}</h2>
-    <div class="download-notice">
-      <p>{{ t('home.download.before') }} <a href="https://pan.quark.cn/s/f79b8c288102?pwd=V2Ec">{{ t('home.download.link') }}</a>/<a href="https://gofile.io/d/KAhQNDPe">{{ t('home.download.link_gofile') }}</a>{{ t('home.download.after') }}</p>
     </div>
 
     <h2 class="sec">{{ t('home.donate.title') }}</h2>
@@ -68,10 +68,18 @@ import { t } from '../i18n'
       <li>{{ t('home.group.2') }}</li>
       <li>{{ t('home.group.3.before') }} <strong>1025619048</strong>{{ t('home.group.3.after') }}</li>
     </ul>
-  </div>
+  </main>
 </template>
 
 <style scoped>
+.home { max-width: 1120px; }
+.home-intro { padding-block: clamp(24px, 4vw, 56px) 20px; margin-bottom: 18px; }
+.home-intro h1 { font-size: clamp(1.5rem, 4vw, 2.65rem); line-height: 1.2; letter-spacing: -.02em; }
+.download-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+.download-actions .btn { min-height: 40px; display: inline-flex; align-items: center; }
+.download-actions .btn:hover { text-decoration: none; }
+.download-note { margin: 10px 0 0; max-width: 64ch; }
+
 h2.sec {
   font-size: 1.3rem;
   border-left: 4px solid var(--accent);
@@ -80,37 +88,28 @@ h2.sec {
 }
 .nav-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 12px;
-  margin-bottom: 40px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 24px;
 }
 .nav-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 18px 16px;
-  text-align: center;
-  transition: border-color 0.15s, background 0.15s;
-  text-decoration: none;
-  display: block;
-}
-.nav-card:hover {
-  border-color: var(--accent);
-  background: #2a2b31;
+  min-height: 52px;
+  padding: 8px 12px;
   text-decoration: none;
 }
-.nav-card .icon { font-size: 1.6rem; margin-bottom: 8px; }
-.nav-card .label { color: #fff; font-size: 0.9rem; font-weight: 600; }
-.download-notice {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px 18px;
-  margin-bottom: 24px;
-  font-size: .95rem;
-  line-height: 1.7;
+.nav-card:hover { border-color: var(--accent); text-decoration: none; }
+.nav-card .icon { font-size: 1.1rem; }
+.nav-card .label { color: #fff; font-size: .88rem; font-weight: 600; }
+@media (max-width: 640px) {
+  .nav-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  h2.sec { margin: 24px 0 12px; }
 }
-.download-notice a { color: var(--accent); }
 .qq-list { list-style: none; padding: 0; }
 .qq-list li {
   background: var(--surface);
@@ -128,7 +127,7 @@ h2.sec {
   margin-bottom: 40px;
 }
 .donate-wrap img {
-  width: 240px;
+  width: min(240px, 100%);
   border-radius: 12px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
 }

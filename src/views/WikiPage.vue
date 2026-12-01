@@ -187,7 +187,7 @@ watch([() => route.path, locale], fetchPage, { immediate: true })
 
 <style scoped>
 .wiki-layout {
-  max-width: min(1400px, calc(100vw - 32px));
+  max-width: 1280px;
   margin: 0 auto;
   padding: 0 16px 60px;
   display: flex;
@@ -246,9 +246,11 @@ watch([() => route.path, locale], fetchPage, { immediate: true })
   .wiki-layout {
     flex-direction: column;
     gap: 12px;
+    padding-inline: 4px;
   }
   .wiki-content {
     max-width: 100%;
   }
+  .md-body :deep(h1) { font-size: clamp(1.4rem, 5vw, 1.8rem); }
 }
 </style>

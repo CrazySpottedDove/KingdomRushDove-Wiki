@@ -48,6 +48,7 @@ export const zhCN = {
   'common.network_error_detail_plain': '网络错误：{error}',
 
   // ── 导航栏 ───────────────────────────────
+  'nav.menu': '菜单',
   'nav.assets': '美术资源',
   'nav.history': '更新历史',
   'nav.plugins': '插件商店',

@@ -45,6 +45,7 @@ export const en: Record<MessageKey, string> = {
   'common.network_error_detail_plain': 'Network error: {error}',
 
   // ── Nav ──────────────────────────────────
+  'nav.menu': 'Menu',
   'nav.assets': 'Art Assets',
   'nav.history': 'Changelog',
   'nav.plugins': 'Plugin Store',

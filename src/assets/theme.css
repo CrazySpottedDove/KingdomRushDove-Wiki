@@ -51,6 +51,7 @@
     /* Overlays / shadows. */
     --overlay: rgb(0 0 0 / 68%);
     --shadow-color: rgb(0 0 0 / 40%);
+    color-scheme: dark;
     --sidebar-width: clamp(160px, 15vw, 205px);
     --scrollbar-overlay-inset: 16px;
 }
@@ -171,6 +172,7 @@
     --terminal-text: #d9dee8;
     --overlay: rgb(0 0 0 / 45%);
     --shadow-color: rgb(0 0 0 / 15%);
+    color-scheme: light;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -189,6 +191,8 @@
         ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
     }
 }
+
+html { background: var(--bg); }
 
 body {
     font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;

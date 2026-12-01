@@ -21,7 +21,7 @@ const menuButton = ref<HTMLButtonElement | null>(null)
 const auth = useAuthStore()
 const route = useRoute()
 const { t, locale, setLocale, locales } = useI18n()
-const palettes = ['classic', 'pine', 'ember', 'mono', 'light', 'sakura'] as const
+const palettes = ['classic', 'pine', 'ember', 'ocean', 'amber', 'lavender', 'sunset', 'matcha', 'mono', 'light', 'sakura'] as const
 const palette = ref<(typeof palettes)[number]>('classic')
 const paletteStorageKey = 'krdove_palette'
 

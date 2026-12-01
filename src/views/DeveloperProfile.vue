@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { useAuthStore } from '../stores/auth'
+import LoginDialog from '../components/LoginDialog.vue'
+import { useAuthStore, type UserAuth } from '../stores/auth'
 import PluginCommentsModal from '../components/PluginCommentsModal.vue'
 import { escHtml, mdToHtml } from '../utils/markdown'
 import { t } from '../i18n'
@@ -69,9 +70,6 @@ const commentPluginAuthor = ref('')
 
 // Login modal
 const showLogin = ref(false)
-const loginUser = ref('')
-const loginPass = ref('')
-const loginErr = ref('')
 const showDonation = ref(false)
 
 async function loadProfile() {
@@ -316,25 +314,10 @@ async function showPluginDetail(entry: string, plugin: any) {
 
 function closeDetail() { showDetail.value = false }
 
-async function doLogin() {
-  if (!loginUser.value || !loginPass.value) { loginErr.value = t('common.need_credentials'); return }
-  try {
-    const resp = await fetch('/plugins/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: loginUser.value, password: loginPass.value }),
-    })
-    if (!resp.ok) { loginErr.value = await resp.text(); return }
-    const data = await resp.json()
-    auth.setUserAuth(data.username, data.token)
-    await auth.loadDevReactionState(data.token)
-    showLogin.value = false
-    loginErr.value = ''
-    await loadProfile()
-  } catch (e: any) { loginErr.value = t('common.network_error_detail_plain', { error: e.message }) }
+async function onAuthenticated(user: UserAuth) {
+  await auth.loadDevReactionState(user.token)
+  await loadProfile()
 }
-
-function closeLoginModal() { showLogin.value = false; loginErr.value = '' }
 
 // Edit avatar/banner
 function editAvatar() {
@@ -652,26 +635,7 @@ onMounted(async () => {
       @need-login="showLogin = true"
     />
 
-    <!-- Login modal -->
-    <Teleport to="body">
-      <div class="modal-backdrop" :class="{ show: showLogin }" @click.self="closeLoginModal" style="max-width:100%">
-        <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px 28px;max-width:400px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.6)">
-          <div class="modal-header">
-            <h3>👤 {{ t('dev.login.title') }}</h3>
-            <button class="modal-close" @click="closeLoginModal">×</button>
-          </div>
-          <label style="font-size:.82rem;color:var(--text-dim);display:block;margin-bottom:4px">{{ t('common.username') }}</label>
-          <input type="text" v-model="loginUser" :placeholder="t('common.username')" autocomplete="username" style="margin-bottom:12px;width:100%" @keydown.enter="doLogin" />
-          <label style="font-size:.82rem;color:var(--text-dim);display:block;margin-bottom:4px">{{ t('common.password') }}</label>
-          <input type="password" v-model="loginPass" :placeholder="t('common.password')" autocomplete="current-password" style="margin-bottom:4px;width:100%" @keydown.enter="doLogin" />
-          <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px">
-            <button class="btn" @click="closeLoginModal">{{ t('common.cancel') }}</button>
-            <button class="btn btn-primary" @click="doLogin">{{ t('common.login') }}</button>
-          </div>
-          <div style="color:var(--danger);font-size:.82rem;margin-top:8px;min-height:18px">{{ loginErr }}</div>
-        </div>
-      </div>
-    </Teleport>
+    <LoginDialog :open="showLogin" @close="showLogin = false" @authenticated="onAuthenticated" />
   </div>
 </template>
 

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, nextTick } from 'vue'
-import { useAuthStore } from '../stores/auth'
+import LoginDialog from '../components/LoginDialog.vue'
+import { useAuthStore, type UserAuth } from '../stores/auth'
 import { mdToHtml } from '../utils/markdown'
 import { t } from '../i18n'
 
@@ -21,13 +22,6 @@ const publishStatus = ref('')
 const publishStatusColor = ref('')
 
 const showUserModal = ref(false)
-const userTab = ref<'login' | 'register'>('login')
-const loginUsername = ref('')
-const loginPassword = ref('')
-const regUsername = ref('')
-const regPassword = ref('')
-const userErr = ref('')
-
 const showAdminModal = ref(false)
 const adminTokenInput = ref('')
 const adminErr = ref('')
@@ -102,12 +96,6 @@ function toggleUser() {
     fetchPage()
     return
   }
-  userErr.value = ''
-  loginUsername.value = ''
-  loginPassword.value = ''
-  regUsername.value = ''
-  regPassword.value = ''
-  userTab.value = 'login'
   showUserModal.value = true
 }
 
@@ -147,37 +135,9 @@ async function confirmAdmin() {
   }
 }
 
-function switchUserTab(tab: 'login' | 'register') {
-  userTab.value = tab
-  userErr.value = ''
-}
-
-async function confirmUser() {
-  const isLogin = userTab.value === 'login'
-  const username = (isLogin ? loginUsername.value : regUsername.value).trim()
-  const password = isLogin ? loginPassword.value : regPassword.value
-  if (!username || !password) {
-    userErr.value = t('challenge.need_credentials')
-    return
-  }
-  try {
-    const resp = await fetch(isLogin ? '/plugins/login' : '/plugins/register', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
-    })
-    if (!resp.ok) {
-      userErr.value = await resp.text()
-      return
-    }
-    const data = await resp.json()
-    auth.setUserAuth(data.username, data.token)
-    await auth.loadChallengeLikes(data.token)
-    showUserModal.value = false
-    fetchPage()
-  } catch (e: any) {
-    userErr.value = t('challenge.network_error_detail_plain', { error: e.message })
-  }
+async function onAuthenticated(user: UserAuth) {
+  await auth.loadChallengeLikes(user.token)
+  fetchPage()
 }
 
 async function createChallenge() {
@@ -482,37 +442,7 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div class="modal-backdrop" :class="{ show: showUserModal }" @click.self="showUserModal = false">
-    <div class="modal" style="width: min(420px, 96vw)">
-      <div class="modal-header">
-        <h3>{{ t('challenge.user.title') }}</h3>
-        <button class="modal-close" @click="showUserModal = false">×</button>
-      </div>
-      <div class="modal-tabs">
-        <button class="modal-tab" :class="{ active: userTab === 'login' }" @click="switchUserTab('login')">{{ t('challenge.user.tab.login') }}</button>
-        <button class="modal-tab" :class="{ active: userTab === 'register' }" @click="switchUserTab('register')">{{ t('challenge.user.tab.register') }}</button>
-      </div>
-      <div id="loginForm" v-show="userTab === 'login'">
-        <label>{{ t('challenge.user.username') }}</label>
-        <input type="text" v-model="loginUsername" autocomplete="username" />
-        <div style="height: 6px"></div>
-        <label>{{ t('challenge.user.password') }}</label>
-        <input type="password" v-model="loginPassword" autocomplete="current-password" />
-      </div>
-      <div id="registerForm" v-show="userTab === 'register'">
-        <label>{{ t('challenge.user.username') }}</label>
-        <input type="text" v-model="regUsername" autocomplete="username" />
-        <div style="height: 6px"></div>
-        <label>{{ t('challenge.user.password') }}</label>
-        <input type="password" v-model="regPassword" autocomplete="new-password" />
-      </div>
-      <div class="modal-btns">
-        <button class="btn" @click="showUserModal = false">{{ t('common.cancel') }}</button>
-        <button class="btn btn-primary" @click="confirmUser">{{ userTab === 'login' ? t('challenge.user.tab.login') : t('challenge.user.tab.register') }}</button>
-      </div>
-      <div class="modal-err" v-if="userErr">{{ userErr }}</div>
-    </div>
-  </div>
+  <LoginDialog :open="showUserModal" @close="showUserModal = false" @authenticated="onAuthenticated" />
 </template>
 
 <style>
@@ -777,23 +707,6 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   margin-top: 8px;
-}
-.modal-tabs {
-  display: flex;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.modal-tab {
-  padding: 6px 12px;
-  background: var(--bg);
-  color: var(--text-dim);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  cursor: pointer;
-}
-.modal-tab.active {
-  color: #fff;
-  border-color: var(--accent);
 }
 .modal-btns {
   display: flex;

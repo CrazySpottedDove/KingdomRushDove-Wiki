@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
-import { useAuthStore } from '../stores/auth'
+import LoginDialog from '../components/LoginDialog.vue'
+import { useAuthStore, type UserAuth } from '../stores/auth'
 import { escHtml, mdToHtml } from '../utils/markdown'
 import PluginCommentsModal from '../components/PluginCommentsModal.vue'
 import { t } from '../i18n'
@@ -38,7 +39,6 @@ const _pendingEntry = ref<string | null>(null)
 const _commentEntry = ref<string | null>(null)
 const _commentAuthor = ref('')
 const commentPluginName = ref('')
-const _userTab = ref('login')
 const _zipFile = ref<File | null>(null)
 const _coverFile = ref<File | null>(null)
 const _coverPreviewUrl = ref<string | null>(null)
@@ -48,11 +48,6 @@ const _coverHasFile = ref(false)
 const uploadStatusText = ref('')
 const uploadStatusColor = ref('')
 
-const loginUsername = ref('')
-const loginPassword = ref('')
-const regUsername = ref('')
-const regPassword = ref('')
-const userErr = ref('')
 const adminTokenInput = ref('')
 const adminErr = ref('')
 const adminSubmitting = ref(false)
@@ -93,7 +88,6 @@ const coverPreviewRef = ref<HTMLElement | null>(null)
 const searchBoxRef = ref<HTMLInputElement | null>(null)
 const pluginGridRef = ref<HTMLElement | null>(null)
 const paginationRef = ref<HTMLElement | null>(null)
-const loginUsernameRef = ref<HTMLInputElement | null>(null)
 const adminTokenInputRef = ref<HTMLInputElement | null>(null)
 const commentTextareaRef = ref<HTMLTextAreaElement | null>(null)
 
@@ -430,7 +424,6 @@ function closeModal(id: string) {
   if (id === 'collectionModal') showCollectionModal.value = false
   else if (id === 'collectionsListModal') showCollectionsListModal.value = false
   else if (id === 'notificationsModal') showNotificationsModal.value = false
-  else if (id === 'userModal') showUserModal.value = false
   else if (id === 'adminModal') showAdminModal.value = false
   else if (id === 'deleteModal') showDeleteModal.value = false
   else if (id === 'devPluginsModal') showDevPluginsModal.value = false
@@ -449,72 +442,12 @@ function toggleUser() {
     fetchPage()
     return
   }
-  userErr.value = ''
-  loginUsername.value = ''
-  loginPassword.value = ''
-  regUsername.value = ''
-  regPassword.value = ''
-  switchUserTab('login')
   showUserModal.value = true
-  nextTick(() => loginUsernameRef.value?.focus())
 }
 
-function switchUserTab(tab: string) {
-  _userTab.value = tab
-  userErr.value = ''
-}
-
-async function confirmUser() {
-  if (_userTab.value === 'login') {
-    const username = loginUsername.value.trim()
-    const password = loginPassword.value
-    if (!username || !password) {
-      userErr.value = t('common.need_credentials')
-      return
-    }
-    try {
-      const resp = await fetch('/plugins/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      })
-      if (resp.ok) {
-        const data = await resp.json()
-        auth.setUserAuth(data.username, data.token)
-        await auth.loadUserReactionState(data.token)
-        showUserModal.value = false
-        fetchPage()
-      } else {
-        userErr.value = '❌ ' + (await resp.text())
-      }
-    } catch (e: any) {
-      userErr.value = t('common.network_error_detail', { error: e.message })
-    }
-  } else {
-    const username = regUsername.value.trim()
-    const password = regPassword.value
-    if (!username || !password) {
-      userErr.value = t('common.need_credentials')
-      return
-    }
-    try {
-      const resp = await fetch('/plugins/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }),
-      })
-      if (resp.ok) {
-        const data = await resp.json()
-        auth.setUserAuth(data.username, data.token)
-        showUserModal.value = false
-        fetchPage()
-      } else {
-        userErr.value = '❌ ' + (await resp.text())
-      }
-    } catch (e: any) {
-      userErr.value = t('common.network_error_detail', { error: e.message })
-    }
-  }
+async function onAuthenticated(user: UserAuth) {
+  await auth.loadUserReactionState(user.token)
+  fetchPage()
 }
 
 // ── Admin modal ──
@@ -1252,7 +1185,6 @@ function initDropZones() {
 // ── Keyboard handler ──
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
-    showUserModal.value = false
     showAdminModal.value = false
     showDeleteModal.value = false
     showDetailModal.value = false
@@ -2656,87 +2588,7 @@ watch(
       </div>
     </div>
 
-    <!-- User login/register modal -->
-    <div
-      class="modal-backdrop"
-      :class="{ show: showUserModal }"
-      id="userModal"
-      @click="onBackdropClick($event, 'userModal')"
-    >
-      <div class="modal">
-        <div class="modal-header">
-          <h3>{{ t('challenge.user.title') }}</h3>
-          <button class="modal-close" @click="closeModal('userModal')">×</button>
-        </div>
-        <div class="modal-tabs">
-          <button
-            class="modal-tab"
-            :class="{ active: _userTab === 'login' }"
-            id="tabLogin"
-            @click="switchUserTab('login')"
-          >
-            {{ t('challenge.user.tab.login') }}
-          </button>
-          <button
-            class="modal-tab"
-            :class="{ active: _userTab === 'register' }"
-            id="tabRegister"
-            @click="switchUserTab('register')"
-          >
-            {{ t('challenge.user.tab.register') }}
-          </button>
-        </div>
-        <div v-show="_userTab === 'login'" id="loginForm">
-          <label>{{ t('common.username') }}</label>
-          <input
-            type="text"
-            id="loginUsername"
-            ref="loginUsernameRef"
-            v-model="loginUsername"
-            :placeholder="t('common.username')"
-            autocomplete="username"
-            @keydown.enter="confirmUser()"
-          />
-          <label>{{ t('common.password') }}</label>
-          <input
-            type="password"
-            id="loginPassword"
-            v-model="loginPassword"
-            :placeholder="t('common.password')"
-            autocomplete="current-password"
-            @keydown.enter="confirmUser()"
-          />
-        </div>
-        <div v-show="_userTab === 'register'" id="registerForm">
-          <label>{{ t('common.username') }}</label>
-          <input
-            type="text"
-            id="regUsername"
-            v-model="regUsername"
-            :placeholder="t('store.user.username_long')"
-            autocomplete="username"
-            @keydown.enter="confirmUser()"
-          />
-          <label>{{ t('common.password') }}</label>
-          <input
-            type="password"
-            id="regPassword"
-            v-model="regPassword"
-            :placeholder="t('store.user.password_short')"
-            autocomplete="new-password"
-            @keydown.enter="confirmUser()"
-          />
-          <p style="margin: 0 0 4px; font-size: 11px; color: #888;" v-html="t('store.user.username_hint')"></p>
-        </div>
-        <div class="modal-btns">
-          <button class="btn" @click="closeModal('userModal')">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" id="userConfirmBtn" @click="confirmUser()">
-            {{ _userTab === 'login' ? t('challenge.user.tab.login') : t('challenge.user.tab.register') }}
-          </button>
-        </div>
-        <div class="modal-err" id="userErr">{{ userErr }}</div>
-      </div>
-    </div>
+    <LoginDialog :open="showUserModal" @close="showUserModal = false" @authenticated="onAuthenticated" />
 
     <!-- Admin modal -->
     <div

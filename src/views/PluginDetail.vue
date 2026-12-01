@@ -29,6 +29,7 @@ const readme = ref('')
 const readmeLoading = ref(false)
 const readmeFailed = ref(false)
 const showComments = ref(false)
+const introductionSection = ref<HTMLElement>()
 const commentsSection = ref<HTMLElement>()
 const showLogin = ref(false)
 const deleting = ref(false)
@@ -101,6 +102,14 @@ async function openComments() {
   commentsSection.value?.scrollIntoView({ block: 'start' })
 }
 
+async function showIntroduction() {
+  if (!showComments.value) return
+  showComments.value = false
+  await nextTick()
+  introductionSection.value?.focus({ preventScroll: true })
+  introductionSection.value?.scrollIntoView({ block: 'nearest' })
+}
+
 async function copyReason() {
   if (!plugin.value?.deprecated_reason) return
   try {
@@ -154,74 +163,91 @@ onMounted(() => auth.restoreSession())
     <p v-else-if="!plugin" role="status">{{ t('store.detail.not_found') }}</p>
 
     <template v-else>
-      <section class="detail-overview" :aria-label="t('dev.plugin_detail')">
-        <PluginCover :key="plugin.entry" :plugin="plugin" full />
-        <div class="detail-summary">
-          <div class="detail-tags">
-            <span :class="['card-category', 'cat-' + plugin.category]">{{ category.icon }} {{ category.name }}</span>
-            <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ t(`store.branch.${plugin.branch}` as const) }}</span>
-          </div>
-          <h1>{{ plugin.name }}</h1>
-          <RouterLink :to="{ name: 'developer', params: { username: plugin.by } }" class="detail-author">
-            <img :src="'/api/users/' + encodeURIComponent(plugin.by) + '/avatar'" alt=""
-              @error="($event.target as HTMLImageElement).hidden = true" />
-            {{ plugin.by }}
-          </RouterLink>
-          <p v-if="plugin.desc" class="detail-description">{{ plugin.desc }}</p>
-          <dl class="detail-facts">
-            <div><dt>{{ t('dev.field.version') }}</dt><dd>{{ plugin.version }}</dd></div>
-            <div v-if="plugin.branch === 'dev' && plugin.release_version">
-              <dt>{{ t('store.field.release_version') }}</dt><dd>{{ plugin.release_version }}</dd>
-            </div>
-            <div><dt>{{ t('dev.field.downloads') }}</dt><dd>{{ plugin.downloads }}</dd></div>
-            <div><dt>{{ t('dev.field.published') }}</dt><dd>{{ plugin.published_at?.slice(0, 10) || '—' }}</dd></div>
-          </dl>
-          <div class="detail-actions">
-            <button type="button" class="btn" aria-controls="detail-comments-body" :aria-expanded="showComments" @click="openComments">
-              💬 {{ t('common.comments') }} {{ plugin.comment_count || 0 }}
-            </button>
-            <a v-if="!plugin.deprecated" class="btn btn-primary" :href="downloadPluginUrl(plugin)">⬇ {{ t('common.download') }}</a>
-            <button v-else type="button" class="btn" disabled>⛔ {{ t('store.deprecated.label') }}</button>
-            <PluginReactions :plugin="plugin" labeled @need-login="showLogin = true" @like-count="plugin.like_count = $event" />
-            <button v-if="auth.isAdmin || auth.userAuth?.username === plugin.by" type="button"
-              class="btn btn-danger" :disabled="deleting" @click="deletePlugin">{{ t('common.delete') }}</button>
-          </div>
-          <p v-if="deleteError" class="detail-error" role="alert">{{ deleteError }}</p>
-        </div>
-      </section>
-
-      <section v-if="plugin.deprecated" class="detail-deprecated">
-        <h2>⛔ {{ t('store.deprecated.label') }}</h2>
-        <p>{{ t('store.deprecated.reason') }}</p>
-        <template v-if="plugin.deprecated_reason">
-          <pre>{{ plugin.deprecated_reason }}</pre>
-          <button type="button" class="btn" @click="copyReason">{{ t('store.deprecated.copy') }}</button>
-          <span class="copy-status" role="status">{{ copyStatus }}</span>
-        </template>
-        <p v-else>{{ t('store.deprecated.no_reason') }}</p>
-      </section>
-
-      <section v-if="readmeLoading || readmeFailed || readme || !plugin.desc" class="detail-readme">
-        <p v-if="readmeLoading" role="status">{{ t('common.loading') }}</p>
-        <p v-else-if="readmeFailed" role="alert">{{ t('common.load_failed') }}</p>
-        <div v-else-if="readme" class="readme-content" v-html="readme"></div>
-        <p v-else>{{ t('dev.no_plugin_desc') }}</p>
-      </section>
-
-      <section ref="commentsSection" class="detail-comments" tabindex="-1" aria-labelledby="detail-comments-title">
-        <div class="detail-comments-heading">
-          <h2 id="detail-comments-title">💬 {{ t('common.comments') }} ({{ plugin.comment_count || 0 }})</h2>
-          <button type="button" class="btn" :aria-expanded="showComments" aria-controls="detail-comments-body"
-            @click="showComments ? (showComments = false) : openComments()">
-            {{ t(showComments ? 'store.comments.collapse' : 'store.comments.expand') }}
+      <div class="detail-layout" :class="{ 'show-comments': showComments }">
+        <nav class="detail-navigation" :aria-label="t('dev.plugin_detail')">
+          <button type="button" class="btn" :aria-pressed="!showComments" aria-controls="detail-introduction"
+            @click="showIntroduction">
+            {{ t('store.detail.introduction') }}
           </button>
+          <button type="button" class="btn" :aria-pressed="showComments" aria-controls="detail-comments"
+            @click="openComments">
+            {{ t('common.comments') }} <span>{{ plugin.comment_count || 0 }}</span>
+          </button>
+        </nav>
+
+        <div class="detail-main">
+          <section class="detail-overview" :aria-label="t('dev.plugin_detail')">
+            <PluginCover :key="plugin.entry" :plugin="plugin" full />
+            <div class="detail-summary">
+              <div class="detail-tags">
+                <span :class="['card-category', 'cat-' + plugin.category]">{{ category.icon }} {{ category.name }}</span>
+                <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ t(`store.branch.${plugin.branch}` as const) }}</span>
+              </div>
+              <h1>{{ plugin.name }}</h1>
+              <RouterLink :to="{ name: 'developer', params: { username: plugin.by } }" class="detail-author">
+                <img :src="'/api/users/' + encodeURIComponent(plugin.by) + '/avatar'" alt=""
+                  @error="($event.target as HTMLImageElement).hidden = true" />
+                {{ plugin.by }}
+              </RouterLink>
+              <p v-if="plugin.desc" class="detail-description">{{ plugin.desc }}</p>
+              <dl class="detail-facts">
+                <div><dt>{{ t('dev.field.version') }}</dt><dd>{{ plugin.version }}</dd></div>
+                <div v-if="plugin.branch === 'dev' && plugin.release_version">
+                  <dt>{{ t('store.field.release_version') }}</dt><dd>{{ plugin.release_version }}</dd>
+                </div>
+                <div><dt>{{ t('dev.field.downloads') }}</dt><dd>{{ plugin.downloads }}</dd></div>
+                <div><dt>{{ t('dev.field.published') }}</dt><dd>{{ plugin.published_at?.slice(0, 10) || '—' }}</dd></div>
+              </dl>
+              <div class="detail-actions">
+                <button type="button" class="btn" aria-controls="detail-comments-body" :aria-expanded="showComments" @click="openComments">
+                  💬 {{ t('common.comments') }} {{ plugin.comment_count || 0 }}
+                </button>
+                <a v-if="!plugin.deprecated" class="btn btn-primary" :href="downloadPluginUrl(plugin)">⬇ {{ t('common.download') }}</a>
+                <button v-else type="button" class="btn" disabled>⛔ {{ t('store.deprecated.label') }}</button>
+                <PluginReactions :plugin="plugin" labeled @need-login="showLogin = true" @like-count="plugin.like_count = $event" />
+                <button v-if="auth.isAdmin || auth.userAuth?.username === plugin.by" type="button"
+                  class="btn btn-danger" :disabled="deleting" @click="deletePlugin">{{ t('common.delete') }}</button>
+              </div>
+              <p v-if="deleteError" class="detail-error" role="alert">{{ deleteError }}</p>
+            </div>
+          </section>
+
+          <section v-if="plugin.deprecated" class="detail-deprecated">
+            <h2>⛔ {{ t('store.deprecated.label') }}</h2>
+            <p>{{ t('store.deprecated.reason') }}</p>
+            <template v-if="plugin.deprecated_reason">
+              <pre>{{ plugin.deprecated_reason }}</pre>
+              <button type="button" class="btn" @click="copyReason">{{ t('store.deprecated.copy') }}</button>
+              <span class="copy-status" role="status">{{ copyStatus }}</span>
+            </template>
+            <p v-else>{{ t('store.deprecated.no_reason') }}</p>
+          </section>
+
+          <section id="detail-introduction" ref="introductionSection" class="detail-readme"
+            :class="{ 'readme-empty': !readmeLoading && !readmeFailed && !readme && plugin.desc }"
+            tabindex="-1" :aria-label="t('store.detail.introduction')">
+            <p v-if="readmeLoading" role="status">{{ t('common.loading') }}</p>
+            <p v-else-if="readmeFailed" role="alert">{{ t('common.load_failed') }}</p>
+            <div v-else-if="readme" class="readme-content" v-html="readme"></div>
+            <p v-else>{{ t(plugin.desc ? 'store.no_readme' : 'dev.no_plugin_desc') }}</p>
+          </section>
+
+          <section id="detail-comments" ref="commentsSection" class="detail-comments" tabindex="-1" aria-labelledby="detail-comments-title">
+            <div class="detail-comments-heading">
+              <h2 id="detail-comments-title">💬 {{ t('common.comments') }} ({{ plugin.comment_count || 0 }})</h2>
+              <button type="button" class="btn" :aria-expanded="showComments" aria-controls="detail-comments-body"
+                @click="showComments ? (showComments = false) : openComments()">
+                {{ t(showComments ? 'store.comments.collapse' : 'store.comments.expand') }}
+              </button>
+            </div>
+            <div id="detail-comments-body">
+              <PluginCommentsModal :key="plugin.entry" v-model="showComments" inline :entry="plugin.entry"
+                :plugin-name="plugin.name" :plugin-author="plugin.by"
+                @count-change="(_, count) => { if (plugin) plugin.comment_count = count }" @need-login="showLogin = true" />
+            </div>
+          </section>
         </div>
-        <div id="detail-comments-body">
-          <PluginCommentsModal :key="plugin.entry" v-model="showComments" inline :entry="plugin.entry"
-            :plugin-name="plugin.name" :plugin-author="plugin.by"
-            @count-change="(_, count) => { if (plugin) plugin.comment_count = count }" @need-login="showLogin = true" />
-        </div>
-      </section>
+      </div>
     </template>
 
     <LoginDialog :open="showLogin" @close="showLogin = false" @authenticated="onAuthenticated" />
@@ -230,6 +256,7 @@ onMounted(() => auth.restoreSession())
 
 <style scoped>
 .plugin-detail-page { width: min(100%, 1120px); margin: auto; overflow-wrap: anywhere; }
+.detail-navigation { display: none; }
 .detail-back { display: inline-block; margin: 16px 0; }
 .detail-overview { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(16px, 3vw, 34px); border-bottom: 1px solid var(--border); padding-bottom: 20px; }
 .detail-overview :deep(.card-cover) { border: 1px solid var(--border); border-radius: 10px; align-self: start; }
@@ -254,11 +281,56 @@ onMounted(() => auth.restoreSession())
 .readme-content { max-width: 80ch; margin-inline: auto; }
 .readme-content :deep(img) { max-width: 100%; height: auto; }
 .readme-content :deep(table) { display: block; overflow: auto; }
-.detail-comments { scroll-margin-top: 64px; }
+.detail-readme, .detail-comments { scroll-margin-top: 64px; }
 .detail-comments-heading { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .detail-comments-heading h2 { margin: 0; font-size: 1.15rem; }
-@media (max-width: 700px) {
+@media (min-width: 761px) {
+  .plugin-detail-page { width: 100%; }
+  .detail-layout {
+    display: grid;
+    grid-template-columns: clamp(132px, 13vw, 205px) minmax(0, 1fr);
+    gap: clamp(16px, 2vw, 36px);
+    align-items: start;
+  }
+  .detail-navigation {
+    position: sticky;
+    top: 64px;
+    display: grid;
+    gap: 4px;
+    padding-inline-end: 12px;
+    border-inline-end: 1px solid var(--border);
+  }
+  .detail-navigation .btn {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: start;
+    border-color: transparent;
+    background: transparent;
+  }
+  .detail-navigation .btn:hover { border-color: var(--border); background: var(--surface); }
+  .detail-navigation .btn[aria-pressed="true"] { border-color: var(--accent); background: #1c3150; color: var(--accent); }
+  .detail-navigation span { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+  .detail-overview { grid-template-columns: minmax(0, clamp(240px, 32vw, 620px)) minmax(0, 1fr); }
+  .detail-description { max-width: 100ch; }
+  .detail-readme { padding: 0; border: 0; border-radius: 0; background: transparent; }
+  .readme-content { max-width: none; margin: 0; }
+  .readme-content :deep(> p:not(:has(img))), .readme-content :deep(> ul), .readme-content :deep(> ol) {
+    max-width: 115ch;
+  }
+  .readme-content :deep(table) {
+    display: table;
+    width: auto;
+    min-width: min(100%, 54rem);
+    max-width: 100%;
+  }
+  .detail-layout:not(.show-comments) .detail-comments,
+  .detail-layout.show-comments .detail-readme,
+  .detail-comments-heading > button { display: none; }
+}
+@media (max-width: 760px) {
   .detail-overview { grid-template-columns: minmax(0, 1fr); }
   .detail-overview :deep(.card-cover) { max-height: 38dvh; }
+  .detail-readme.readme-empty { display: none; }
 }
 </style>

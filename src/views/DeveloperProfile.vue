@@ -465,7 +465,7 @@ watch(targetUser, (_, __, onCleanup) => {
 <style scoped>
 :global(body:has(#app > .developer-page)) { padding-bottom: 0; overflow: hidden; }
 :global(#app:has(> .developer-page)) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.developer-page { width: min(100%, 1680px); max-width: none; min-width: 0; min-height: 0; }
+.developer-page { width: 100%; max-width: none; min-width: 0; min-height: 0; }
 .profile-content { height: 100%; display: flex; flex-direction: column; }
 .profile-more { margin-bottom: 6px; }
 .profile-more summary { width: fit-content; cursor: pointer; color: var(--accent); }

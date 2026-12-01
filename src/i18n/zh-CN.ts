@@ -432,6 +432,7 @@ export const zhCN = {
   'store.favorite_failed': '收藏操作失败：{error}',
   'store.comments.expand': '展开评论',
   'store.comments.collapse': '折叠评论',
+  'store.detail.introduction': '介绍',
   'store.detail.not_found': '找不到此插件版本。',
   'store.detail.back_author': '返回开发者主页',
   'store.branch.master': '正式版 (master)',

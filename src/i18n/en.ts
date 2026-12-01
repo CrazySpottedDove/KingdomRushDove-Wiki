@@ -431,6 +431,7 @@ export const en: Record<MessageKey, string> = {
   'store.favorite_failed': 'Could not update the favorite: {error}',
   'store.comments.expand': 'Expand comments',
   'store.comments.collapse': 'Collapse comments',
+  'store.detail.introduction': 'Overview',
   'store.detail.not_found': 'This plugin release could not be found.',
   'store.detail.back_author': 'Back to developer profile',
   'store.branch.master': 'Release (master)',

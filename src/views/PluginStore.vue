@@ -2141,7 +2141,7 @@ watch(
 /* ── Top bar ───────────────────────────────────── */
 body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 #app:has(> .plugin-store) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.page-wrap.plugin-store { width: min(100%, 1680px); max-width: none; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.page-wrap.plugin-store { width: 100%; max-width: none; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .plugin-store > .upload-box { overflow: auto; overscroll-behavior: contain; }
 .plugin-store > .upload-box { max-height: 35dvh; flex: 0 1 auto; }
 .plugin-store .top-bar-actions { flex-wrap: wrap; }

@@ -926,7 +926,7 @@ function packCardHtml(p: any): string {
   const byUrl = encodeURIComponent(p.by)
   const entryUrl = encodeURIComponent(p.entry)
   const coverHtml = p.has_cover
-    ? `<div class="card-cover"><img src="/packs/${entryUrl}/cover" alt="" loading="lazy" onerror="this.parentElement.innerHTML='<span class=cover-icon>📦</span>';this.parentElement.classList.add('card-cover-placeholder')" /></div>`
+    ? `<div class="card-cover"><img src="/packs/${entryUrl}/cover?size=thumb" alt="" loading="lazy" onerror="this.parentElement.innerHTML='<span class=cover-icon>📦</span>';this.parentElement.classList.add('card-cover-placeholder')" /></div>`
     : `<div class="card-cover card-cover-placeholder"><span class="cover-icon">📦</span></div>`
   const mine = isMyPack(p)
   const deleteBtn = canModifyPack(p)
@@ -999,7 +999,7 @@ async function packShowDetail(entry: string) {
     packDetailCanModify.value = canModifyPack(pack)
     packDetailIsMine.value = isMyPack(pack)
     if (pack.has_cover) {
-      const url = '/packs/' + encodeURIComponent(packDetailEntry.value) + '/cover?t=' + Date.now()
+      const url = '/packs/' + encodeURIComponent(packDetailEntry.value) + '/cover?size=full'
       packDetailCoverHtml.value =
         `<img src="${url}" alt="" loading="lazy" onerror="this.parentElement.style.display='none'" />`
     }
@@ -1373,7 +1373,7 @@ function packRefreshCardCover(entry: string) {
   if (!card) return
   const cover = card.querySelector('.card-cover') as HTMLElement | null
   if (!cover) return
-  const url = `/packs/${encodeURIComponent(entry)}/cover?t=${Date.now()}`
+  const url = `/packs/${encodeURIComponent(entry)}/cover?size=thumb&t=${Date.now()}`
   cover.classList.remove('card-cover-placeholder')
   cover.innerHTML = `<img src="${url}" alt="" loading="lazy" onerror="this.parentElement.innerHTML='<span class=cover-icon>📦</span>';this.parentElement.classList.add('card-cover-placeholder')" />`
 }

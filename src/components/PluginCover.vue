@@ -10,7 +10,7 @@ watch(() => [props.plugin.entry, props.plugin.has_cover, props.revision], () => 
 <template>
   <div class="card-cover" :class="{ 'card-cover-placeholder': !(plugin.has_cover || revision) || failed }">
     <img v-if="(plugin.has_cover || revision) && !failed"
-      :src="'/plugins/' + encodeURIComponent(plugin.entry) + '/cover?size=' + (full ? 'full' : 'thumb') + (revision ? '&t=' + revision : '')"
+      :src="'/plugins/' + encodeURIComponent(plugin.entry) + '/cover?size=' + (full ? 'full' : 'thumb') + '&v=2' + (revision ? '&t=' + revision : '')"
       alt="" :loading="full ? 'eager' : 'lazy'" @error="failed = true" />
     <span v-else class="cover-icon" aria-hidden="true">{{ getCategory(plugin.category).icon }}</span>
   </div>

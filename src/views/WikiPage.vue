@@ -111,6 +111,7 @@ const content = ref('')
 const loading = ref(true)
 const notFound = ref(false)
 const error = ref('')
+const article = ref<HTMLElement | null>(null)
 
 // 英文内容位于 wiki/en/ 下（见 src/wiki_services.rs），图片等静态资源与中文树共用
 const langPrefix = computed(() => (locale.value === 'en' ? 'en/' : ''))
@@ -138,7 +139,7 @@ async function fetchPage() {
   const candidates = resolveMdPath().flatMap((c) => (langPrefix.value ? [`${langPrefix.value}${c}`, c] : [c]))
   for (const candidate of candidates) {
     try {
-      const resp = await fetch(`/static/wiki/${candidate}`)
+      const resp = await fetch(`/static/wiki/${candidate}`, { headers: { Accept: 'text/markdown' } })
       if (resp.ok) {
         const md = await resp.text()
         let html = marked.parse(md) as string
@@ -166,13 +167,16 @@ function resolveMdPath(): string[] {
   ]
 }
 
-watch([() => route.path, locale], fetchPage, { immediate: true })
+watch([() => route.path, locale], () => {
+  article.value?.scrollTo(0, 0)
+  void fetchPage()
+}, { immediate: true })
 </script>
 
 <template>
   <div class="wiki-layout">
     <WikiSidebar />
-    <main class="wiki-content">
+    <main ref="article" class="wiki-content" tabindex="0">
       <div v-if="loading" class="loading">{{ t('common.loading') }}</div>
       <div v-else-if="notFound" class="not-found">
         <h2>📄 {{ t('wiki.not_found_title') }}</h2>
@@ -186,17 +190,32 @@ watch([() => route.path, locale], fetchPage, { immediate: true })
 </template>
 
 <style scoped>
-.wiki-layout {
-  max-width: 1280px;
-  margin: 0 auto;
-  padding: 0 16px 60px;
+:global(body:has(#app > .wiki-layout)) {
+  padding-bottom: 0;
+}
+:global(#app:has(> .wiki-layout)) {
   display: flex;
-  gap: 32px;
+  flex-direction: column;
+  height: 100dvh;
+}
+.wiki-layout {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  padding: 8px 0 0;
+  display: flex;
+  gap: clamp(16px, 2vw, 32px);
 }
 .wiki-content {
   flex: 1;
   min-width: 0;
-  max-width: 900px;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 0 8px 48px 0;
 }
 .loading, .not-found, .error {
   text-align: center;
@@ -209,12 +228,13 @@ watch([() => route.path, locale], fetchPage, { immediate: true })
 .md-body :deep(h2) { font-size: 1.35rem; color: #fff; border-left: 4px solid var(--accent); padding-left: 12px; margin: 40px 0 16px; }
 .md-body :deep(h3) { font-size: 1.05rem; color: var(--accent); margin: 24px 0 10px; }
 .md-body :deep(h4) { font-size: 0.95rem; color: var(--accent2); margin: 16px 0 8px; }
+.md-body :deep(> :is(p, ul, ol, blockquote)) { max-inline-size: 68rem; }
 .md-body :deep(p) { margin-bottom: 1em; }
 .md-body :deep(ul), .md-body :deep(ol) { padding-left: 1.5em; margin-bottom: 1em; }
 .md-body :deep(li) { margin: 4px 0; }
 .md-body :deep(blockquote) { border-left: 4px solid var(--border); margin: 16px 0; padding: 8px 16px; color: var(--text-dim); background: var(--surface); border-radius: 0 6px 6px 0; }
 .md-body :deep(table) { margin: 16px 0; width: 100%; border-collapse: collapse; }
-.md-body :deep(th), .md-body :deep(td) { border: 1px solid var(--border); padding: 6px 12px; text-align: left; }
+.md-body :deep(th), .md-body :deep(td) { border: 1px solid var(--border); padding: 6px 12px; text-align: left; overflow-wrap: anywhere; }
 .md-body :deep(th) { background: var(--surface); color: #fff; font-weight: 600; }
 .md-body :deep(img) { max-width: 100%; border-radius: 6px; border: 1px solid var(--border); display: block; margin: 16px auto; }
 .md-body :deep(hr) { border: none; border-top: 1px solid var(--border); margin: 32px 0; }
@@ -249,7 +269,8 @@ watch([() => route.path, locale], fetchPage, { immediate: true })
     padding-inline: 4px;
   }
   .wiki-content {
-    max-width: 100%;
+    padding-right: 0;
+    scrollbar-gutter: auto;
   }
   .md-body :deep(h1) { font-size: clamp(1.4rem, 5vw, 1.8rem); }
 }

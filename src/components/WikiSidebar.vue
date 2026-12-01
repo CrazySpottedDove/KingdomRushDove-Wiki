@@ -80,12 +80,11 @@ watch(locale, () => {
 .wiki-sidebar {
   width: 200px;
   flex-shrink: 0;
-  position: sticky;
-  top: 62px;
 }
 .wiki-sidebar nav {
-  max-height: calc(100dvh - 80px);
+  max-height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 8px 0;
 }
 .sidebar-home {
@@ -103,7 +102,7 @@ watch(locale, () => {
 .wiki-menu { display: none; }
 
 @media (max-width: 768px) {
-  .wiki-sidebar { position: static; width: 100%; }
+  .wiki-sidebar { width: 100%; }
   .wiki-menu { display: inline-block; min-height: 40px; }
   .wiki-sidebar nav { display: none; }
   .wiki-sidebar nav.expanded {

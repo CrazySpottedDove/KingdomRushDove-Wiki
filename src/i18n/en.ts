@@ -91,7 +91,13 @@ export const en: Record<MessageKey, string> = {
   'home.group.3.after': '.',
 
   // ── Commit history ───────────────────────
-  'history.subtitle': 'Commits on the master branch',
+  'history.branch': 'Branch',
+  'history.empty': 'No commits yet.',
+  'history.no_message': 'No commit message',
+  'history.pagination': 'History pagination',
+  'history.diff': 'Git diff',
+  'history.diff_limit': 'This diff is large. Showing the first 512 KiB.',
+  'history.diff_empty': 'This commit has no file changes.',
 
   // ── Art assets list ──────────────────────
   'file.name': 'Name',

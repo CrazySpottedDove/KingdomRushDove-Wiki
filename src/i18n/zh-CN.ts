@@ -92,7 +92,13 @@ export const zhCN = {
   'home.group.3.after': '。',
 
   // ── 更新历史 ─────────────────────────────
-  'history.subtitle': 'master 分支提交记录',
+  'history.branch': '分支',
+  'history.empty': '暂无提交记录。',
+  'history.no_message': '无提交说明',
+  'history.pagination': '历史分页',
+  'history.diff': 'Git diff',
+  'history.diff_limit': '差异过大，仅显示前 512 KiB。',
+  'history.diff_empty': '此提交没有文件差异。',
 
   // ── 美术资源列表 ─────────────────────────
   'file.name': '名称',

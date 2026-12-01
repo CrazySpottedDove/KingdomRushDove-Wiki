@@ -94,33 +94,52 @@
     --scrollbar-thumb: #7a6d5c;
 }
 
-/* 樱花：深梅底 + 樱粉点缀 */
+/* 樱花：粉白底 + 樱粉点缀 */
 :root[data-palette="sakura"] {
-    --bg: #1d161a;
-    --surface-solid: #2a1f25;
-    --border: #4a3741;
-    --accent: #f4a6c0;
-    --accent-hover: #ffc4d6;
-    --banner-accent: #ffc4d6;
-    --profile-overlay: #150f13;
-    --accent2: #c9a7eb;
-    --warn: #f0b37e;
-    --danger: #ff6b81;
-    --text: #e8d8de;
-    --text-dim: #b9a3ac;
-    --text-strong: #ffffff;
-    --code-bg: #150f13;
-    --surface-striped: #241a20;
-    --surface-hover: #352630;
-    --surface-inset: #20171c;
-    --field-deep: #120d10;
-    --accent-tint: #4a2637;
-    --warn-tint: #3a2a1a;
-    --danger-tint: #3d1520;
-    --success-tint: #1f2a22;
-    --scrollbar-thumb: #8b6a78;
-    --on-accent: #000000;
-    --code-inline: #ffb3c4;
+    color-scheme: light;
+    --bg: #fdf2f5;
+    --surface-solid: #fffafb;
+    --border: #edccd8;
+    --accent: #c93b72;
+    --accent-hover: #b02e61;
+    --banner-accent: #b02e61;
+    --profile-overlay: #f6dfe7;
+    --accent2: #8a63c9;
+    --warn: #b26a00;
+    --danger: #c92a4a;
+    --text: #4a343c;
+    --text-dim: #7d606a;
+    --text-strong: #2b1a21;
+    --code-bg: #f9e9ee;
+    --surface-striped: #fbeef2;
+    --surface-hover: #f6e2e9;
+    --surface-inset: #faedf1;
+    --field-deep: #fffdfe;
+    --accent-tint: #fbdce7;
+    --warn-tint: #fcefdc;
+    --danger-tint: #ffe3e8;
+    --success-tint: #e2f3e6;
+    --scrollbar-thumb: #cba7b5;
+    --on-accent: #ffffff;
+    --on-danger: #ffffff;
+    --code-text: #4a3038;
+    --code-inline: #b02a4a;
+    --chip-ink: 58%;
+    --diff-bg: #fffafb;
+    --diff-header-bg: #f7e9ee;
+    --diff-text: #2b1a21;
+    --diff-muted: #7d606a;
+    --diff-add-bg: #e6f7ec;
+    --diff-del-bg: #ffe9ed;
+    --diff-annotation-bg: #fbf1f4;
+    --diff-hunk-bg: #f7e0ea;
+    --diff-add-text: #116329;
+    --diff-del-text: #a40e26;
+    --diff-line-number-bg: rgb(0 0 0 / 4%);
+    --terminal-bg: #2a1c22;
+    --terminal-text: #f3e2e8;
+    --overlay: rgb(60 20 35 / 40%);
+    --shadow-color: rgb(80 30 45 / 14%);
 }
 
 /* 墨黑：纯粹的黑白灰配色 */

@@ -309,7 +309,7 @@ onMounted(() => auth.restoreSession())
     background: transparent;
   }
   .detail-navigation .btn:hover { border-color: var(--border); background: var(--surface); }
-  .detail-navigation .btn[aria-pressed="true"] { border-color: var(--accent); background: #1c3150; color: var(--accent); }
+  .detail-navigation .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); }
   .detail-navigation span { color: var(--text-dim); font-variant-numeric: tabular-nums; }
   .detail-overview { grid-template-columns: minmax(0, clamp(240px, 32vw, 620px)) minmax(0, 1fr); }
   .detail-description { max-width: 100ch; }

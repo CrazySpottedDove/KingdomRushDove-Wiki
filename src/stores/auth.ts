@@ -13,7 +13,6 @@ export const useAuthStore = defineStore('auth', () => {
   const myLikes = ref<Set<string>>(new Set())
   const myChallengeLikes = ref<Set<number>>(new Set())
   const myFollows = ref<Set<string>>(new Set())
-  const myCollectionFollows = ref<Set<number>>(new Set())
   const myFollowedDevs = ref<Set<string>>(new Set())
 
   const isLoggedIn = computed(() => userAuth.value !== null)
@@ -50,7 +49,6 @@ export const useAuthStore = defineStore('auth', () => {
     myLikes.value = new Set()
     myChallengeLikes.value = new Set()
     myFollows.value = new Set()
-    myCollectionFollows.value = new Set()
     myFollowedDevs.value = new Set()
     deleteCookie('krd_user')
   }
@@ -156,7 +154,6 @@ export const useAuthStore = defineStore('auth', () => {
     myLikes,
     myChallengeLikes,
     myFollows,
-    myCollectionFollows,
     myFollowedDevs,
     isLoggedIn,
     isAdmin,

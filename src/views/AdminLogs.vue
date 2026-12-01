@@ -402,7 +402,7 @@ onUnmounted(() => {
 .btn-group { display: inline-flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .btn.active {
   border-color: var(--accent);
-  background: #2a2b31;
+  background: var(--surface-hover);
   color: #fff;
 }
 .log-date {
@@ -450,7 +450,7 @@ onUnmounted(() => {
 .progress-bar {
   height: 8px;
   border-radius: 999px;
-  background: #2a2b31;
+  background: var(--surface-hover);
   overflow: hidden;
 }
 .progress-bar > div {

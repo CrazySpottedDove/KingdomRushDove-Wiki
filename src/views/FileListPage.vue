@@ -129,7 +129,7 @@ watch(() => route.query.path, (path) => {
 :deep(td) { border-left: none; border-right: none; border-top: none; }
 :deep(tr:last-child td) { border-bottom: none; }
 :deep(tr:nth-child(even) td) { background: transparent; }
-:deep(tr:hover td) { background: #1e2025; }
+:deep(tr:hover td) { background: var(--surface-striped); }
 :deep(.ic) { width: 28px; font-size: 1rem; }
 :deep(td:nth-child(3)) { color: var(--text-dim); white-space: nowrap; text-align: right; padding-right: 20px; }
 :deep(td:nth-child(4)) { color: var(--text-dim); white-space: nowrap; font-size: .82rem; }

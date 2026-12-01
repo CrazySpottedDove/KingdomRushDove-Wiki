@@ -475,7 +475,7 @@ watch(targetUser, (_, __, onCleanup) => {
 .profile-content { height: 100%; display: flex; flex-direction: column; }
 .profile-content.has-banner {
   --surface: color-mix(in srgb, var(--surface-solid) 70%, transparent);
-  --accent: #7bc5ff;
+  --accent: var(--banner-accent);
   --text-dim: #b8bec8;
 }
 .profile-content.has-banner :deep(.card-cover-placeholder) {
@@ -503,9 +503,9 @@ watch(targetUser, (_, __, onCleanup) => {
 }
 .page-background { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; background: var(--bg); }
 .page-background-image { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .82; filter: brightness(.6); }
-.page-background-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to bottom, rgba(13,17,23,0.5) 0%, rgba(13,17,23,0.8) 50%, rgba(13,17,23,0.95) 100%); }
+.page-background-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to bottom, color-mix(in srgb, var(--profile-overlay) 50%, transparent) 0%, color-mix(in srgb, var(--profile-overlay) 80%, transparent) 50%, color-mix(in srgb, var(--profile-overlay) 95%, transparent) 100%); }
 .page-background.has-banner .page-background-overlay {
-  background: linear-gradient(to bottom, rgb(13 17 23 / 50%), rgb(13 17 23 / 48%) 50%, rgb(13 17 23 / 58%));
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--profile-overlay) 50%, transparent), color-mix(in srgb, var(--profile-overlay) 48%, transparent) 50%, color-mix(in srgb, var(--profile-overlay) 58%, transparent));
 }
 .banner-edit-inline { margin-bottom: 12px; display: flex; justify-content: flex-end; }
 .profile-header { display: flex; align-items: flex-start; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--border); margin-bottom: 6px; flex-wrap: wrap; }
@@ -549,11 +549,11 @@ watch(targetUser, (_, __, onCleanup) => {
 .bio-content.empty { color: var(--text-dim); font-style: italic; }
 .bio-editor { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
 .bio-editor textarea { background: var(--bg); }
-.manage-toolbar { background: #1a1b20; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
+.manage-toolbar { background: var(--surface-inset); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
 .bio-editor-hint { font-size: 0.78rem; color: var(--text-dim); margin-top: 6px; }
 .bio-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .btn-sm { padding: 3px 9px; font-size: 0.78rem; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); color: var(--text-dim); cursor: pointer; font-family: inherit; transition: all .15s; text-decoration: none; display: inline-block; }
-.btn-sm:hover { background: #2a2b31; color: var(--text); text-decoration: none; }
+.btn-sm:hover { background: var(--surface-hover); color: var(--text); text-decoration: none; }
 .btn-follow-dev { padding: 8px 16px; border: 1px solid #6c5ce7; background: #1e1845; color: #a29bfe; cursor: pointer; border-radius: 4px; font-size: 0.9rem; transition: all .2s; }
 .btn-follow-dev:hover { background: #2d1f6e; transform: translateY(-1px); }
 .btn-follow-dev.following { border-color: #a29bfe; color: #fff; background: #6c5ce7; }

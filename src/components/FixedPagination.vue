@@ -69,5 +69,5 @@ input { width: 64px; text-align: center; padding-inline: 4px; }
   .page-nums .wide-only { display: none; }
   .fixed-pagination .btn { padding-inline: 8px; }
 }
-.page-nums .btn[aria-current="page"] { border-color: var(--accent); background: #1c3150; color: var(--accent); }
+.page-nums .btn[aria-current="page"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); }
 </style>

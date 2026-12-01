@@ -330,7 +330,7 @@ h2.sec {
 .btn-group { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .btn.active {
   border-color: var(--accent);
-  background: #2a2b31;
+  background: var(--surface-hover);
   color: #fff;
 }
 .stat-card {

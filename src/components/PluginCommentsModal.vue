@@ -70,7 +70,7 @@ function renderCommentItemHtml(c: any, isReply: boolean, pluginAuthor: string): 
     : ''
   const md = mdToHtml(c.content)
   const replyBtn = !isReply
-    ? `<button class="btn-cmt-sm" onclick="window.${winFn('openReply')}('${escHtml(c.entry)}',${c.id})">${t('comments.reply')}</button>` : ''
+    ? `<button class="btn-cmt-sm" onclick="window.${winFn('openReply')}(${c.id})">${t('comments.reply')}</button>` : ''
   const repliesHtml = !isReply
     ? `
     <div class="comment-replies" id="replies-${c.id}">
@@ -175,7 +175,7 @@ watch(() => auth.userAuth?.token, () => {
   if (props.inline && formHtml.value) renderPanel()
 })
 
-function openReply(entry: string, parentId: number) {
+function openReply(parentId: number) {
   if (!auth.userAuth) {
     ;(window as any)[winFn('commentsNeedLogin')]()
     return
@@ -343,7 +343,7 @@ function bindImageUpload(ta: HTMLTextAreaElement, getVal: () => string, setVal: 
 ;(window as any)[winFn('commentsNeedLogin')] = () => { emit('need-login') }
 ;(window as any)[winFn('postComment')] = (entry: string) => postComment(entry)
 ;(window as any)[winFn('submitReply')] = (entry: string, parentId: number) => submitReply(entry, parentId)
-;(window as any)[winFn('openReply')] = (entry: string, parentId: number) => openReply(entry, parentId)
+;(window as any)[winFn('openReply')] = openReply
 ;(window as any)[winFn('closeReply')] = (parentId: number) => closeReply(parentId)
 ;(window as any)[winFn('deleteCmt')] = (entry: string, id: number) => deleteCmt(entry, id)
 ;(window as any)[winFn('toggleResolve')] = (entry: string, id: number, resolved: boolean) => toggleResolve(entry, id, resolved)
@@ -475,7 +475,7 @@ defineExpose({ reload: load })
   margin-bottom: 0;
 }
 .comment-body pre {
-  background: #1a1b20;
+  background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px 12px;
@@ -484,7 +484,7 @@ defineExpose({ reload: load })
   font-size: 0.8rem;
 }
 .comment-body code {
-  background: #1a1b20;
+  background: var(--surface-inset);
   padding: 1px 5px;
   border-radius: 3px;
   font-size: 0.8rem;
@@ -516,7 +516,7 @@ defineExpose({ reload: load })
   font-weight: 600;
 }
 .tag-general {
-  background: #2a2b31;
+  background: var(--surface-hover);
   color: #888;
   border: 1px solid #3a3b42;
 }
@@ -552,7 +552,7 @@ defineExpose({ reload: load })
   transition: all 0.15s;
 }
 .btn-cmt-sm:hover {
-  background: #2a2b31;
+  background: var(--surface-hover);
   color: var(--text);
 }
 .btn-cmt-danger {
@@ -572,7 +572,7 @@ defineExpose({ reload: load })
 .reply-form {
   margin: 6px 0 4px 24px;
   padding: 10px;
-  background: #1a1b20;
+  background: var(--surface-inset);
   border-radius: 6px;
   border: 1px solid var(--border);
 }
@@ -580,7 +580,7 @@ defineExpose({ reload: load })
 .comment-form textarea {
   width: 100%;
   box-sizing: border-box;
-  background: #111215;
+  background: var(--field-deep);
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--text);
@@ -605,7 +605,7 @@ defineExpose({ reload: load })
   border-top: 1px solid var(--border);
 }
 .comment-form select {
-  background: #111215;
+  background: var(--field-deep);
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--text);

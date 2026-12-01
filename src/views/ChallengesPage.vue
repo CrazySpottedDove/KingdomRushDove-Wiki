@@ -477,7 +477,7 @@ onMounted(async () => {
 }
 .btn-admin.active {
   border-color: var(--accent2);
-  background: #1c3150;
+  background: var(--accent-tint);
   color: var(--accent2);
 }
 .challenge-rules { margin-bottom: 12px; color: var(--text-dim); font-size: .9rem; }
@@ -531,7 +531,7 @@ onMounted(async () => {
 }
 .tools-row .btn.active {
   border-color: var(--accent);
-  background: #1c3150;
+  background: var(--accent-tint);
   color: var(--accent);
 }
 #searchBox {

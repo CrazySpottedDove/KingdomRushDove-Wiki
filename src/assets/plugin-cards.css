@@ -67,7 +67,7 @@
   width: 100%;
   aspect-ratio: 16/9;
   overflow: hidden;
-  background: #1a1b20;
+  background: var(--surface-inset);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-cover img {
   width: 100%;
@@ -132,7 +132,7 @@
   padding: 2px 8px;
   border-radius: 10px;
   font-weight: 600;
-  background: #2a2b31;
+  background: var(--surface-hover);
   color: #888;
   border: 1px solid var(--border);
 }
@@ -189,7 +189,7 @@
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-other {
   color: #868e96;
   border-color: #3a3b42;
-  background: #1a1b20;
+  background: var(--surface-inset);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-like {
   background: none;
@@ -266,7 +266,7 @@
   border-radius: 50%;
   overflow: hidden;
   border: 1px solid var(--border);
-  background: #1a1b20;
+  background: var(--surface-inset);
   flex-shrink: 0;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .author-avatar-link img {
@@ -349,7 +349,7 @@
   display: inline-block;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-sm:hover {
-  background: #2a2b31;
+  background: var(--surface-hover);
   color: var(--text);
   text-decoration: none;
 }

@@ -13,7 +13,6 @@ import { t } from '../i18n'
 
 const auth = useAuthStore()
 
-const FEATURE_COLLECTIONS_UI = false
 const _pendingEntry = ref<string | null>(null)
 const _zipFile = ref<File | null>(null)
 const _coverFile = ref<File | null>(null)
@@ -31,10 +30,6 @@ const selectedPluginEntries = ref<Set<string>>(new Set())
 const batchDeprecateReason = ref('')
 const batchDeprecateStatus = ref('')
 const batchDeprecateBusy = ref(false)
-const collectionName = ref('')
-const collectionDesc = ref('')
-const collectionEntries = ref('')
-const collectionErr = ref('')
 const deleteName = ref('')
 const deleteErr = ref('')
 const deleteMaster = ref(true)
@@ -44,18 +39,10 @@ const devPlugins = ref<any[]>([])
 const devPluginsErr = ref('')
 const devPluginsLoading = ref(false)
 
-const collectionsList = ref<any[]>([])
-const collectionsFilter = ref('all')
-const collectionsLoading = ref(false)
-
-const __collectionPickMode = ref<{ collectionId: number; entries: string[] } | null>(null)
-
 const zipDropZoneRef = ref<HTMLElement | null>(null)
 const coverDropZoneRef = ref<HTMLElement | null>(null)
 const coverPreviewRef = ref<HTMLElement | null>(null)
 const adminTokenInputRef = ref<HTMLInputElement | null>(null)
-const showCollectionModal = ref(false)
-const showCollectionsListModal = ref(false)
 const showUserModal = ref(false)
 const showUpload = ref(false)
 const showAdminModal = ref(false)
@@ -98,23 +85,8 @@ function fetchPage() {
   return catalog.value?.reload()
 }
 
-onMounted(() => {
-  const w = window as any
-  w.__setCollectionsFilter = (mode: string) => setCollectionsFilter(mode)
-  w.__toggleCollectionFollow = (id: number, followed: boolean) => toggleCollectionFollow(id, followed)
-  w.__deleteCollection = (id: number, name: string) => deleteCollection(id, name)
-})
-
-onUnmounted(() => {
-  delete (window as any).__setCollectionsFilter
-  delete (window as any).__toggleCollectionFollow
-  delete (window as any).__deleteCollection
-})
-
 function closeModal(id: string) {
-  if (id === 'collectionModal') showCollectionModal.value = false
-  else if (id === 'collectionsListModal') showCollectionsListModal.value = false
-  else if (id === 'adminModal') showAdminModal.value = false
+  if (id === 'adminModal') showAdminModal.value = false
   else if (id === 'deleteModal') showDeleteModal.value = false
   else if (id === 'devPluginsModal') showDevPluginsModal.value = false
 }
@@ -419,187 +391,6 @@ async function confirmDelete() {
     }
   } catch (e: any) {
     deleteErr.value = t('common.network_error_detail', { error: e.message })
-  }
-}
-
-// ── Collections ──
-function openCollectionModal() {
-  if (!FEATURE_COLLECTIONS_UI) return
-  if (!auth.userAuth) {
-    toggleUser()
-    return
-  }
-  collectionErr.value = ''
-  collectionName.value = ''
-  collectionDesc.value = ''
-  collectionEntries.value = ''
-  showCollectionModal.value = true
-}
-
-async function openCollectionsListModal() {
-  if (!FEATURE_COLLECTIONS_UI) return
-  collectionsLoading.value = true
-  collectionsList.value = []
-  showCollectionsListModal.value = true
-  try {
-    const resp = await fetch('/collections', {
-      headers: auth.bearerHeaders() as Record<string, string>,
-    })
-    if (!resp.ok) {
-      collectionsLoading.value = false
-      return
-    }
-    const list = await resp.json()
-    const showing = collectionsFilter.value === 'mine' && auth.userAuth
-      ? list.filter((x: any) => x.creator_username === auth.userAuth!.username)
-      : list
-    collectionsList.value = showing
-    collectionsLoading.value = false
-  } catch (_) {
-    collectionsLoading.value = false
-  }
-}
-
-function setCollectionsFilter(mode: string) {
-  if (!FEATURE_COLLECTIONS_UI) return
-  collectionsFilter.value = mode
-  openCollectionsListModal()
-}
-
-async function toggleCollectionFollow(collectionId: number, followed: boolean) {
-  if (!FEATURE_COLLECTIONS_UI) return
-  if (!auth.userAuth) {
-    toggleUser()
-    return
-  }
-  try {
-    const resp = await fetch(`/collections/${collectionId}/follow`, {
-      method: followed ? 'DELETE' : 'POST',
-      headers: auth.bearerHeaders() as Record<string, string>,
-    })
-    if (!resp.ok) {
-      alert(t('store.follow_failed', { error: await resp.text() }))
-      return
-    }
-    if (followed) auth.myCollectionFollows.delete(collectionId)
-    else auth.myCollectionFollows.add(collectionId)
-    await openCollectionsListModal()
-  } catch (e: any) {
-    alert(t('common.network_error_detail_plain', { error: e.message }))
-  }
-}
-
-async function showCollectionPicker(collectionId: number) {
-  if (!FEATURE_COLLECTIONS_UI) return
-  if (!auth.userAuth) return
-  showCollectionsListModal.value = false
-  await fetchPage()
-  const picker = document.createElement('div')
-  picker.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:120;display:flex;align-items:center;justify-content:center;padding:16px;'
-  const items = (currentItems.value || []).map(p =>
-    `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><input type="checkbox" value="${escHtml(p.entry)}"/> <span>${escHtml(p.name)} <small style="color:var(--text-dim)">(${escHtml(p.entry)})</small></span></label>`,
-  ).join('')
-  picker.innerHTML = `<div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;max-width:680px;width:100%;padding:14px;max-height:70vh;display:flex;flex-direction:column;">
-    <div style="font-weight:700;color:#fff;margin-bottom:8px">${t('store.picker.title')}</div>
-    <div style="overflow:auto;flex:1">${items || `<div style="color:var(--text-dim)">${t('store.picker.empty')}</div>`}</div>
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">
-      <button class="btn" id="pickerCancel">${t('common.cancel')}</button>
-      <button class="btn btn-primary" id="pickerOk">${t('common.confirm')}</button>
-    </div>
-  </div>`
-  document.body.appendChild(picker)
-  picker.querySelector('#pickerCancel')!.addEventListener('click', () => picker.remove())
-  picker.querySelector('#pickerOk')!.addEventListener('click', () => {
-    const entries = Array.from(picker.querySelectorAll('input[type=checkbox]:checked')).map((i: any) => i.value)
-    picker.remove()
-    if (!entries.length) return
-    __collectionPickMode.value = { collectionId, entries }
-    openCollectionModal()
-    collectionName.value = t('store.default_pack_name', { ts: Date.now() })
-    collectionDesc.value = t('store.default_pack_desc')
-    collectionEntries.value = ''
-  })
-}
-
-async function deleteCollection(collectionId: number, name: string) {
-  if (!FEATURE_COLLECTIONS_UI) return
-  if (!auth.userAuth) return
-  if (!confirm(t('store.delete_pack_confirm', { name }))) return
-  try {
-    const resp = await fetch(`/collections/${collectionId}`, {
-      method: 'DELETE',
-      headers: auth.bearerHeaders() as Record<string, string>,
-    })
-    if (!resp.ok) {
-      alert(t('store.delete_failed', { error: await resp.text() }))
-      return
-    }
-    await openCollectionsListModal()
-  } catch (e: any) {
-    alert(t('store.delete_failed', { error: e.message }))
-  }
-}
-
-async function createCollectionFromEntries() {
-  if (!FEATURE_COLLECTIONS_UI) return
-  collectionErr.value = ''
-  if (!auth.userAuth) {
-    collectionErr.value = t('challenge.need_login')
-    return
-  }
-  const name = collectionName.value.trim()
-  const description = collectionDesc.value.trim()
-  const raw = collectionEntries.value.trim()
-  if (!name) {
-    collectionErr.value = t('pack.need_name')
-    return
-  }
-  let entries = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean).map(line => {
-    const [entry, version] = line.split('@').map(x => x.trim())
-    return { entry, version: version || '' }
-  })
-  if ((!raw || !raw.trim()) && __collectionPickMode.value && Array.isArray(__collectionPickMode.value.entries)) {
-    entries = __collectionPickMode.value.entries.map((entry, idx) => ({ entry, version: '', sort_order: idx }))
-  }
-  if (entries.length === 0) {
-    collectionErr.value = t('store.need_entry')
-    return
-  }
-  const dedup = new Map<string, any>()
-  for (const item of entries) dedup.set(item.entry, item)
-  const uniqueEntries = [...dedup.values()]
-  try {
-    const createResp = await fetch('/collections', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...auth.bearerHeaders() } as Record<string, string>,
-      body: JSON.stringify({ name, description, is_public: true }),
-    })
-    if (!createResp.ok) {
-      collectionErr.value = t('store.create_failed', { error: await createResp.text() })
-      return
-    }
-    const created = await createResp.json()
-    const cid = created.id
-    const failed: string[] = []
-    for (let i = 0; i < uniqueEntries.length; i++) {
-      const item = uniqueEntries[i]
-      const r = await fetch(`/collections/${cid}/plugins`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', ...auth.bearerHeaders() } as Record<string, string>,
-        body: JSON.stringify({ entry: item.entry, sort_order: i }),
-      })
-      if (!r.ok) failed.push(item.entry)
-    }
-    if (failed.length > 0) {
-      await fetch(`/collections/${cid}`, { method: 'DELETE', headers: auth.bearerHeaders() as Record<string, string> })
-      collectionErr.value = t('store.entries_invalid', { list: failed.join(', ') })
-      return
-    }
-    __collectionPickMode.value = null
-    showCollectionModal.value = false
-    alert(t('store.create_ok'))
-  } catch (e: any) {
-    collectionErr.value = t('common.network_error_detail_plain', { error: e.message })
   }
 }
 
@@ -1403,20 +1194,6 @@ watch(
           {{ t('store.upload.title') }}
         </button>
         <button v-else type="button" class="btn" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
-        <button
-          v-if="FEATURE_COLLECTIONS_UI"
-          class="btn btn-collection"
-          @click="openCollectionModal()"
-        >
-          🧰 {{ t('pack.create') }}
-        </button>
-        <button
-          v-if="FEATURE_COLLECTIONS_UI"
-          class="btn"
-          @click="openCollectionsListModal()"
-        >
-          📚 {{ t('store.tab.plaza') }}
-        </button>
         <a
           class="btn btn-me"
           id="myProfileBtn"
@@ -1646,137 +1423,6 @@ watch(
 
     <!-- ══ MODALS ══ -->
 
-    <!-- Collection create modal -->
-    <div
-      v-if="FEATURE_COLLECTIONS_UI"
-      class="modal-backdrop"
-      :class="{ show: showCollectionModal }"
-      id="collectionModal"
-      @click="onBackdropClick($event, 'collectionModal')"
-    >
-      <div class="modal">
-        <div class="modal-header">
-          <h3>🧰 {{ t('pack.create') }}</h3>
-          <button class="modal-close" @click="closeModal('collectionModal')">×</button>
-        </div>
-        <label>{{ t('pack.field.name') }}</label>
-        <input
-          type="text"
-          id="collectionName"
-          v-model="collectionName"
-          :placeholder="t('pack.name_placeholder')"
-          maxlength="100"
-        />
-        <label>{{ t('pack.field.desc') }}</label>
-        <input
-          type="text"
-          id="collectionDesc"
-          v-model="collectionDesc"
-          :placeholder="t('pack.desc_placeholder')"
-          maxlength="500"
-        />
-        <label>{{ t('pack.field.entries') }}</label>
-        <textarea
-          id="collectionEntries"
-          v-model="collectionEntries"
-          rows="8"
-          placeholder="tower_balance@1.0.3&#10;hero_tweak&#10;ui_pack@2.1.0"
-          style="
-            width: 100%;
-            background: #111215;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            color: var(--text);
-            padding: 10px;
-            font-family: inherit;
-            resize: vertical;
-          "
-        ></textarea>
-        <p
-          style="
-            font-size: 0.8rem;
-            color: var(--text-dim);
-            margin-top: 6px;
-          "
-          v-html="t('pack.entries_hint')"
-        ></p>
-        <div class="modal-btns">
-          <button class="btn" @click="closeModal('collectionModal')">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" @click="createCollectionFromEntries()">{{ t('pack.create.submit') }}</button>
-        </div>
-        <div class="modal-err" id="collectionErr">{{ collectionErr }}</div>
-      </div>
-    </div>
-
-    <!-- Collections list modal -->
-    <div
-      v-if="FEATURE_COLLECTIONS_UI"
-      class="modal-backdrop"
-      :class="{ show: showCollectionsListModal }"
-      id="collectionsListModal"
-      @click="onBackdropClick($event, 'collectionsListModal')"
-    >
-      <div class="modal">
-        <div class="modal-header">
-          <h3>📚 {{ t('store.tab.plaza') }}</h3>
-          <button class="modal-close" @click="closeModal('collectionsListModal')">×</button>
-        </div>
-        <div
-          style="
-            display: flex;
-            gap: 8px;
-            margin-bottom: 10px;
-            flex-wrap: wrap;
-          "
-        >
-          <button class="btn-sm" @click="setCollectionsFilter('all')">{{ t('category.all') }}</button>
-          <button class="btn-sm" @click="setCollectionsFilter('mine')">{{ t('store.plaza.mine') }}</button>
-        </div>
-        <div
-          id="collectionsListContent"
-          style="max-height: 55vh; overflow: auto"
-        >
-          <div v-if="collectionsLoading" style="padding:12px;color:var(--text-dim)">{{ t('common.loading') }}</div>
-          <div v-else-if="collectionsList.length === 0" style="padding:12px;color:var(--text-dim)">{{ t('store.plaza.empty') }}</div>
-          <div
-            v-for="c in collectionsList"
-            :key="c.id"
-            style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-bottom:10px;background:linear-gradient(180deg,#1a1d27,#14161c);box-shadow:0 6px 20px rgba(0,0,0,.22)"
-          >
-            <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
-              <div style="font-weight:700;color:#fff">{{ escHtml(c.name) }}</div>
-              <span
-                :style="{ fontSize: '.72rem', color: c.is_public ? '#69db7c' : '#ffa94d', border: `1px solid ${c.is_public ? '#2b8a3e' : '#a86a2f'}`, padding: '1px 6px', borderRadius: '10px' }"
-              >{{ c.is_public ? t('store.visibility.public') : t('store.visibility.private') }}</span>
-            </div>
-            <div style="font-size:0.8rem;color:var(--text-dim);margin:4px 0 8px">
-              {{ t('store.plaza.meta', { author: escHtml(c.creator_username), plugins: c.plugin_count || 0, followers: c.follower_count || 0 }) }}
-            </div>
-            <div style="font-size:0.85rem;color:var(--text-dim);margin:4px 0 10px">{{ escHtml(c.description || t('store.no_desc_short')) }}</div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap">
-              <a class="btn-sm" :href="`/collections/${c.id}/download`">{{ t('store.btn.download_pack') }}</a>
-              <a
-                v-if="auth.userAuth && c.creator_username === auth.userAuth.username"
-                class="btn-sm"
-                href="javascript:void(0)"
-                @click="showCollectionPicker(c.id)"
-              >{{ t('store.btn.select_plugins') }}</a>
-              <button
-                v-if="auth.userAuth && c.creator_username !== auth.userAuth.username && c.is_public"
-                class="btn-sm"
-                @click="toggleCollectionFollow(c.id, auth.myCollectionFollows.has(c.id))"
-              >{{ auth.myCollectionFollows.has(c.id) ? t('store.unfollow') : t('store.follow_pack') }}</button>
-              <button
-                v-if="auth.userAuth && c.creator_username === auth.userAuth.username"
-                class="btn-sm btn-danger-sm"
-                @click="deleteCollection(c.id, c.name)"
-              >{{ t('challenge.btn.delete') }}</button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
     <LoginDialog :open="showUserModal" @close="closeLogin" @authenticated="onAuthenticated" />
 
     <!-- Admin modal -->
@@ -1968,7 +1614,7 @@ watch(
             v-model="packFormReadme"
             rows="5"
             :placeholder="t('pack.readme_placeholder')"
-            style="width:100%;background:#111215;border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font-family:inherit;resize:vertical;margin-bottom:4px"
+            style="width:100%;background:var(--field-deep);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font-family:inherit;resize:vertical;margin-bottom:4px"
           ></textarea>
           <label>{{ t('pack.field.members') }}</label>
           <div class="pack-picker">
@@ -2109,7 +1755,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   border-radius: 50%;
   overflow: hidden;
   border: 1px solid var(--border);
-  background: #1a1b20;
+  background: var(--surface-inset);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2120,15 +1766,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   height: 100%;
   object-fit: cover;
   display: block;
-}
-:where(.plugin-store) .btn-collection {
-  border-color: #7c4dff;
-  color: #c4b5fd;
-  background: #221a3a;
-}
-:where(.plugin-store) .btn-collection:hover {
-  background: #2d2450;
-  color: #e9ddff;
 }
 :where(.plugin-store) .btn-admin.active {
   background: #3d2a0a;
@@ -2537,7 +2174,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   margin-bottom: 0.9em;
 }
 :where(.plugin-store) .modal-body pre {
-  background: #1a1b20;
+  background: var(--surface-inset);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 10px 14px;
@@ -2546,7 +2183,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   font-size: 0.82rem;
 }
 :where(.plugin-store) .modal-body code {
-  background: #1a1b20;
+  background: var(--surface-inset);
   padding: 1px 5px;
   border-radius: 3px;
   font-size: 0.82rem;
@@ -2572,7 +2209,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   text-align: left;
 }
 :where(.plugin-store) .modal-body th {
-  background: #2a2b31;
+  background: var(--surface-hover);
   font-weight: 600;
 }
 :where(.plugin-store) .modal-body tr:nth-child(even) td {
@@ -2680,7 +2317,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   overflow: hidden;
   border-radius: 10px;
   margin-bottom: 12px;
-  background: #1a1b20;
+  background: var(--surface-inset);
 }
 :where(.plugin-store) .pack-detail-cover img {
   width: 100%;
@@ -2727,7 +2364,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   white-space: nowrap;
 }
 :where(.plugin-store) .pack-member-table th {
-  background: #2a2b31;
+  background: var(--surface-hover);
   color: var(--text-dim);
   font-weight: 600;
 }
@@ -2856,7 +2493,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 :where(.plugin-store) .pack-picker-entry {
   color: var(--text-dim);
   font-size: 0.72rem;
-  background: #1a1b20;
+  background: var(--surface-inset);
   padding: 1px 6px;
   border-radius: 4px;
   flex-shrink: 0;

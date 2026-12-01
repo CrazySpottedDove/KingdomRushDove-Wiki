@@ -17,7 +17,7 @@ function extractTitle(filePath: string): string {
   }
 }
 
-function buildSidebar(dir: string, basePath: string, relBase: string = wikiDir): any[] {
+function buildSidebar(dir: string): any[] {
   const entries: any[] = []
   const items = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))
   
@@ -30,17 +30,17 @@ function buildSidebar(dir: string, basePath: string, relBase: string = wikiDir):
     if (item.isDirectory()) {
       if (!fs.existsSync(path.join(fullPath, 'index.md'))) continue
       const title = extractTitle(path.join(fullPath, 'index.md'))
-      const children = buildSidebar(fullPath, path.join(basePath, item.name), relBase)
+      const children = buildSidebar(fullPath)
       entries.push({
         name: item.name,
         title,
-        path: '/wiki/' + path.relative(relBase, fullPath).replace(/\\/g, '/'),
+        path: '/wiki/' + path.relative(wikiDir, fullPath).replace(/\\/g, '/'),
         is_dir: true,
         children,
       })
     } else if (item.name.endsWith('.md') && item.name !== 'index.md') {
       const title = extractTitle(fullPath)
-      const relPath = path.relative(relBase, fullPath).replace(/\\/g, '/').replace(/\.md$/, '')
+      const relPath = path.relative(wikiDir, fullPath).replace(/\\/g, '/').replace(/\.md$/, '')
       entries.push({
         name: item.name.replace(/\.md$/, ''),
         title,
@@ -64,8 +64,8 @@ export default defineConfig({
           try {
             const lang = new URL(req.url || '/', 'http://localhost').searchParams.get('lang')
             const entries = lang === 'en' && fs.existsSync(wikiEnDir)
-              ? buildSidebar(wikiEnDir, '', wikiDir)
-              : buildSidebar(wikiDir, '')
+              ? buildSidebar(wikiEnDir)
+              : buildSidebar(wikiDir)
             res.writeHead(200, { 'Content-Type': 'application/json' })
             res.end(JSON.stringify(entries))
           } catch (e: any) {
@@ -102,9 +102,6 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: 'https://krdovedownload4.crazyspotteddove.top',
-        bypass: (req) => {
-          if (req.url?.startsWith('/api/wiki/sidebar')) return
-        },
       },
     },
   },

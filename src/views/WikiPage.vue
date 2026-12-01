@@ -206,7 +206,7 @@ watch([() => route.path, locale], () => {
   margin: 0 auto;
   padding: 8px 0 0;
   display: flex;
-  gap: clamp(16px, 2vw, 32px);
+  gap: 16px;
 }
 .wiki-content {
   flex: 1;
@@ -262,10 +262,10 @@ watch([() => route.path, locale], () => {
   white-space: pre-wrap;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 760px) {
   .wiki-layout {
     flex-direction: column;
-    gap: 12px;
+    gap: 4px;
     padding-inline: 4px;
   }
   .wiki-content {

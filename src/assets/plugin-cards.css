@@ -226,6 +226,23 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.catalog-grid :is(.card-title, .card-desc) { margin: 0; }
+.catalog-grid .card-title :is(a, button) { color: inherit; }
+.catalog-grid .card-title button {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: top;
+}
+.catalog-grid .card-title button:hover { text-decoration: underline; }
+.catalog-grid :is(.card-cover, .author-avatar-link) img[hidden] { display: none; }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-author {
   font-size: 0.8rem;
   display: flex;

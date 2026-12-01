@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import SidebarPanel from './SidebarPanel.vue'
 import SidebarNode from './SidebarNode.vue'
 import type { WikiEntry } from './SidebarNode.vue'
 import { t, useI18n } from '../i18n'
@@ -10,8 +11,7 @@ const { locale } = useI18n()
 const entries = ref<WikiEntry[]>([])
 const expanded = ref<Set<string>>(new Set())
 
-const menuOpen = ref(false)
-const menuButton = ref<HTMLButtonElement | null>(null)
+const panel = ref<InstanceType<typeof SidebarPanel>>()
 
 function toggle(path: string) {
   if (expanded.value.has(path)) expanded.value.delete(path)
@@ -27,9 +27,7 @@ function expandActive(list: WikiEntry[]) {
 }
 
 function closeMenu() {
-  if (!menuOpen.value) return
-  menuOpen.value = false
-  menuButton.value?.focus()
+  panel.value?.close()
 }
 
 async function loadSidebar() {
@@ -55,61 +53,27 @@ watch(locale, () => {
 </script>
 
 <template>
-  <aside class="wiki-sidebar">
-    <button ref="menuButton" type="button" class="btn wiki-menu" aria-controls="wiki-nav-tree" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
-      {{ t('wiki.contents') }} <span aria-hidden="true">{{ menuOpen ? '▴' : '▾' }}</span>
-    </button>
-    <nav id="wiki-nav-tree" :aria-label="t('wiki.contents')" :class="{ expanded: menuOpen }" @keydown.esc="closeMenu">
-      <router-link to="/wiki" class="sidebar-home" :class="{ active: route.path === '/wiki' }" @click="closeMenu">
+  <SidebarPanel ref="panel" class="wiki-sidebar" :label="t('wiki.contents')">
+    <nav class="sidebar-group" :aria-label="t('wiki.contents')">
+      <router-link to="/wiki" class="btn sidebar-option sidebar-option-flat" @click="closeMenu">
         🏠 {{ t('wiki.home') }}
       </router-link>
       <SidebarNode
         v-for="e in entries"
         :key="e.path"
         :entry="e"
-        :depth="0"
         :expanded="expanded"
         @toggle="toggle"
         @navigate="closeMenu"
       />
     </nav>
-  </aside>
+  </SidebarPanel>
 </template>
 
 <style scoped>
-.wiki-sidebar {
-  width: 200px;
-  flex-shrink: 0;
-}
-.wiki-sidebar nav {
-  max-height: 100%;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 8px 0;
-}
-.sidebar-home {
-  display: block;
-  padding: 6px 12px;
-  font-size: 0.88rem;
-  color: var(--text);
-  text-decoration: none;
-  border-radius: 6px;
-  margin-bottom: 4px;
-  font-weight: 600;
-}
-.sidebar-home:hover, .sidebar-home.active { background: var(--surface); }
+.wiki-sidebar { flex: 0 0 var(--sidebar-width); }
 
-.wiki-menu { display: none; }
-
-@media (max-width: 768px) {
-  .wiki-sidebar { width: 100%; }
-  .wiki-menu { display: inline-block; min-height: 40px; }
-  .wiki-sidebar nav { display: none; }
-  .wiki-sidebar nav.expanded {
-    display: block;
-    max-height: 40dvh;
-    margin-top: 8px;
-    border-block: 1px solid var(--border);
-  }
+@media (max-width: 760px) {
+  .wiki-sidebar { flex: none; }
 }
 </style>

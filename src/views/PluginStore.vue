@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, nextTick, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import FixedPagination from '../components/FixedPagination.vue'
+import CatalogLayout from '../components/CatalogLayout.vue'
+import PluginCover from '../components/PluginCover.vue'
 import PluginCatalog from '../components/PluginCatalog.vue'
 import { CATEGORIES, getCategory } from '../utils/plugins'
 import LoginDialog from '../components/LoginDialog.vue'
@@ -656,24 +657,42 @@ onUnmounted(() => {
 })
 
 // ── Packs ────────────────────────────────────────────────────────────────────
-// 整合包（Pack）子视图：同页切换（?view=packs）。以下全部为新增独立段，
-// 不影响上方插件视图任何既有逻辑。全局回调统一使用 __pack* 前缀。
-const PACK_PAGE_SIZE = 15
+interface PackListItem {
+  entry: string
+  name: string
+  by: string
+  version: string
+  category: string
+  desc: string
+  published_at: string
+  downloads: number
+  plugin_count: number
+  comment_count: number
+  has_cover: boolean
+}
+
+const PACK_SORTS = ['hot', 'downloads', 'newest'] as const
+type PackSort = typeof PACK_SORTS[number]
 const PACK_PICKER_LIMIT = 20
 
 const storeView = ref<'plugins' | 'packs'>(getInitialStoreView())
-const packGridRef = ref<HTMLElement | null>(null)
-const packSort = ref<'newest' | 'downloads' | 'hot'>('newest')
+const packLayout = ref<InstanceType<typeof CatalogLayout>>()
+const packPageSize = ref(0)
+const packLoading = ref(true)
+const packFailed = ref(false)
+const packCoverRevisions = reactive(new Map<string, number>())
+let packRequest: AbortController | undefined
+const packSort = ref<PackSort>('newest')
 const packSearch = ref('')
 const packPage = ref(1)
 const packTotal = ref(0)
-const packTotalPages = computed(() => Math.max(1, Math.ceil(packTotal.value / PACK_PAGE_SIZE)))
-const packItems = ref<any[]>([])
+const packTotalPages = computed(() => Math.max(1, Math.ceil(packTotal.value / (packPageSize.value || 1))))
+const packItems = ref<PackListItem[]>([])
 const packFilter = ref<'all' | 'mine'>('all')
 const packListCat = ref('')
 const _packSearchTimer = ref<ReturnType<typeof setTimeout> | null>(null)
 // mine 过滤：服务端不支持按作者分页，整包拉取后本地缓存分页
-let _packMineAll: any[] | null = null
+let _packMineAll: PackListItem[] | null = null
 let _packMineKey = ''
 
 // pack 详情弹窗
@@ -772,97 +791,88 @@ function canModifyPack(p: any) {
   return !!auth.adminToken || isMyPack(p)
 }
 
-// ── Packs: fetch / render grid (window-callback pattern，参照插件网格) ──
 async function fetchPacks() {
-  const grid = packGridRef.value
-  if (!grid) return
-  grid.scrollTo(0, 0)
-  grid.innerHTML =
-    '<div class="grid-loading" style="grid-column:1/-1;padding:48px;text-align:center;color:#666">' + t('common.loading') + '</div>'
+  const limit = packPageSize.value
+  if (!limit || storeView.value !== 'packs') return
+  packRequest?.abort()
+  const pending = new AbortController()
+  packRequest = pending
+  packLayout.value?.resetScroll()
+  packLoading.value = true
+  packFailed.value = false
+  packItems.value = []
   try {
-    if (packFilter.value === 'mine') {
-      if (!auth.userAuth) {
-        packFilter.value = 'all'
-      } else {
-        let mineAll = await fetchMinePacks()
-        if (packListCat.value) {
-          mineAll = mineAll.filter((p: any) => p.category === packListCat.value)
-        }
-        const pages = Math.max(1, Math.ceil(mineAll.length / PACK_PAGE_SIZE))
-        if (packPage.value > pages) packPage.value = pages
-        const start = (packPage.value - 1) * PACK_PAGE_SIZE
-        packItems.value = mineAll.slice(start, start + PACK_PAGE_SIZE)
-        packTotal.value = mineAll.length
-        renderPackGrid()
+    if (!auth.userAuth) packFilter.value = 'all'
+    if (packFilter.value === 'mine' && auth.userAuth) {
+      const mineAll = await fetchMinePacks(auth.userAuth.username, pending.signal)
+      if (pending.signal.aborted) return
+      const category = packListCat.value
+      const matching = category ? mineAll.filter(p => p.category === category) : mineAll
+      packTotal.value = matching.length
+      packPage.value = Math.min(packPage.value, packTotalPages.value)
+      const start = (packPage.value - 1) * limit
+      packItems.value = matching.slice(start, start + limit)
+      return
+    }
+
+    const params = new URLSearchParams({ limit: String(limit), sort: packSort.value })
+    if (packSearch.value.trim()) params.set('q', packSearch.value.trim())
+    if (packListCat.value) params.set('category', packListCat.value)
+    for (let attempt = 0; attempt < 3; attempt++) {
+      params.set('page', String(packPage.value))
+      const resp = await fetch('/packs/list?' + params, { signal: pending.signal })
+      if (!resp.ok) throw new Error('HTTP ' + resp.status)
+      const data = await resp.json()
+      if (pending.signal.aborted) return
+      packTotal.value = data.total || 0
+      if (packPage.value <= packTotalPages.value) {
+        packItems.value = data.items || []
         return
       }
+      packPage.value = packTotalPages.value
     }
-    let data: any = null
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const params = new URLSearchParams({
-        page: String(packPage.value),
-        limit: String(PACK_PAGE_SIZE),
-        sort: packSort.value,
-      })
-      if (packSearch.value.trim()) params.set('q', packSearch.value.trim())
-      if (packListCat.value) params.set('category', packListCat.value)
-      const resp = await fetch('/packs/list?' + params.toString())
-      if (!resp.ok) throw new Error('HTTP ' + resp.status)
-      data = await resp.json()
-      packTotal.value = data.total || 0
-      const pages = Math.max(1, Math.ceil(packTotal.value / PACK_PAGE_SIZE))
-      if (packPage.value > pages) {
-        // 删除/搜索后当前页可能越界：回退到最后一页重新拉取
-        packPage.value = pages
-        continue
-      }
-      break
-    }
-    packItems.value = data?.items || []
-    renderPackGrid()
-  } catch (e: any) {
-    grid.innerHTML =
-      '<div class="grid-empty" style="grid-column:1/-1;padding:48px;text-align:center;color:#666">' + t('store.packs_load_failed') + '</div>'
+  } catch {
+    if (pending.signal.aborted) return
+    packFailed.value = true
     packTotal.value = 0
     packPage.value = 1
+  } finally {
+    if (packRequest === pending) packLoading.value = false
   }
 }
 
-async function fetchMinePacks(): Promise<any[]> {
-  const key = packSort.value + '|' + packSearch.value.trim().toLowerCase()
+async function fetchMinePacks(username: string, signal: AbortSignal): Promise<PackListItem[]> {
+  const search = packSearch.value.trim()
+  const sort = packSort.value
+  const key = JSON.stringify([username, sort, search])
   if (_packMineAll && _packMineKey === key) return _packMineAll
-  const mine: any[] = []
-  let page = 1
+  const mine: PackListItem[] = []
   const limit = 50
-  for (let guard = 0; guard < 12; guard++) {
-    const params = new URLSearchParams({
-      page: String(page),
-      limit: String(limit),
-      sort: packSort.value,
-    })
-    if (packSearch.value.trim()) params.set('q', packSearch.value.trim())
-    try {
-      const resp = await fetch('/packs/list?' + params.toString())
-      if (!resp.ok) break
-      const data = await resp.json()
-      const items: any[] = data.items || []
-      const me = auth.userAuth?.username
-      for (const p of items) {
-        if (p.by === me) mine.push(p)
-      }
-      const total: number = data.total || 0
-      if (items.length === 0 || page * limit >= total) break
-      page++
-    } catch {
-      break
-    }
+  for (let page = 1; page <= 12; page++) {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit), sort })
+    if (search) params.set('q', search)
+    const resp = await fetch('/packs/list?' + params, { signal })
+    if (!resp.ok) throw new Error('HTTP ' + resp.status)
+    const data = await resp.json()
+    signal.throwIfAborted()
+    const items: PackListItem[] = data.items || []
+    mine.push(...items.filter(p => p.by === username))
+    if (!items.length || page * limit >= (data.total || 0)) break
   }
   _packMineAll = mine
   _packMineKey = key
   return mine
 }
 
-function packSetSort(mode: 'newest' | 'downloads' | 'hot') {
+function setPackPageSize(limit: number) {
+  if (packPageSize.value === limit) return
+  const firstItem = (packPage.value - 1) * packPageSize.value
+  packPageSize.value = limit
+  packPage.value = Math.floor(firstItem / limit) + 1
+  void fetchPacks()
+}
+
+function packSetSort(mode: PackSort) {
   if (packSort.value === mode) return
   packSort.value = mode
   packPage.value = 1
@@ -888,85 +898,22 @@ function packSetListCat(cat: string) {
   fetchPacks()
 }
 
+function applyPackSearch() {
+  if (_packSearchTimer.value) clearTimeout(_packSearchTimer.value)
+  packPage.value = 1
+  packInvalidateMineCache()
+  void fetchPacks()
+}
+
 function onPackSearch() {
   if (_packSearchTimer.value) clearTimeout(_packSearchTimer.value)
-  _packSearchTimer.value = setTimeout(() => {
-    packPage.value = 1
-    packInvalidateMineCache()
-    fetchPacks()
-  }, 400)
+  _packSearchTimer.value = setTimeout(applyPackSearch, 300)
 }
 
 function packSetPage(p: number) {
   if (p < 1) return
   packPage.value = p
   fetchPacks()
-}
-
-function renderPackGrid() {
-  const grid = packGridRef.value
-  if (!grid) return
-  if (!packItems.value.length) {
-    grid.innerHTML =
-      '<div class="grid-empty" style="grid-column:1/-1;padding:48px;text-align:center;color:#666">' + t('store.packs_empty') + '</div>'
-    return
-  }
-  grid.innerHTML = packItems.value.map(p => packCardHtml(p)).join('')
-}
-
-function packCardHtml(p: any): string {
-  const entry = escHtml(p.entry)
-  const pname = escHtml(p.name)
-  const pby = escHtml(p.by)
-  const version = escHtml(p.version)
-  const desc = p.desc ? escHtml(p.desc) : `<span style="color:var(--text-dim)">${t('store.no_desc')}</span>`
-  const cat = getCategory(p.category || 'other')
-  const catName = escHtml(cat.name)
-  const catSlug = escHtml(cat.slug)
-  const byUrl = encodeURIComponent(p.by)
-  const entryUrl = encodeURIComponent(p.entry)
-  const coverHtml = p.has_cover
-    ? `<div class="card-cover"><img src="/packs/${entryUrl}/cover?size=thumb" alt="" loading="lazy" onerror="this.parentElement.innerHTML='<span class=cover-icon>📦</span>';this.parentElement.classList.add('card-cover-placeholder')" /></div>`
-    : `<div class="card-cover card-cover-placeholder"><span class="cover-icon">📦</span></div>`
-  const mine = isMyPack(p)
-  const deleteBtn = canModifyPack(p)
-    ? `<button class="btn-sm btn-danger-sm" onclick="window.__packDelete('${entry}')">${t('challenge.btn.delete')}</button>`
-    : ''
-  const coverBtn = mine
-    ? `<button class="btn-sm btn-pack-cover-sm" onclick="window.__packCover('${entry}')">${t('store.btn.cover')}</button>`
-    : ''
-  return `<div class="plugin-card pack-card" id="pack-card-${entry}">
-    ${coverHtml}
-    <div class="card-body">
-      <div class="pack-card-cat-row">
-        <span class="card-category cat-${catSlug}">${cat.icon} ${catName}</span>
-      </div>
-      <div class="pack-card-title-row">
-        <div class="card-title" title="${pname}">${pname}</div>
-        <span class="card-version">v${version}</span>
-      </div>
-      <div class="card-author">
-        <a href="/developer/${byUrl}" class="author-avatar-link" title="${t('store.author.home', { name: pby })}">
-          <img src="/api/users/${byUrl}/avatar" alt="${pby}" loading="lazy" onerror="this.style.display='none';this.parentElement.textContent='👤';" />
-        </a>
-        <a href="/developer/${byUrl}" class="author-link" title="${t('store.author.view', { name: pby })}">${pby}</a>
-      </div>
-      <div class="card-desc">${desc}</div>
-    </div>
-    <div class="card-footer">
-      <div class="card-stats">
-        <span title="${t('store.plugin_count')}">🧩 ${t('store.plugin_count_value', { count: p.plugin_count || 0 })}</span>
-        <span title="${t('dev.field.downloads')}">⬇ ${p.downloads || 0}</span>
-        <span title="${t('dev.field.published')}">📅 ${fmtDate(p.published_at)}</span>
-      </div>
-      <div class="card-actions">
-        <button class="btn-sm btn-detail-sm" onclick="window.__packShowDetail('${entry}')">📄 ${t('dev.detail')}</button>
-        <button class="btn-sm btn-comment-sm" onclick="window.__packShowComments('${entry}')">💬 ${t('common.comments')} <span id="pcc-${entry}" class="pack-cmt-count">${p.comment_count || 0}</span></button>
-        ${coverBtn}${deleteBtn}
-      </div>
-      <div class="pack-card-hint">${t('store.pack_hint')}</div>
-    </div>
-  </div>`
 }
 
 // ── Packs: detail modal ──
@@ -1351,7 +1298,7 @@ function packUploadCover(entry: string) {
         body: f,
       })
       if (resp.ok) {
-        packRefreshCardCover(entry)
+        packCoverRevisions.set(entry, Date.now())
         const p = packItems.value.find(x => x.entry === entry)
         if (p) p.has_cover = true
         packShowNotice(t('store.cover_updated'))
@@ -1366,16 +1313,6 @@ function packUploadCover(entry: string) {
     }
   }
   input.click()
-}
-
-function packRefreshCardCover(entry: string) {
-  const card = document.getElementById('pack-card-' + entry)
-  if (!card) return
-  const cover = card.querySelector('.card-cover') as HTMLElement | null
-  if (!cover) return
-  const url = `/packs/${encodeURIComponent(entry)}/cover?size=thumb&t=${Date.now()}`
-  cover.classList.remove('card-cover-placeholder')
-  cover.innerHTML = `<img src="${url}" alt="" loading="lazy" onerror="this.parentElement.innerHTML='<span class=cover-icon>📦</span>';this.parentElement.classList.add('card-cover-placeholder')" />`
 }
 
 // ── Packs: comments ──
@@ -1394,33 +1331,7 @@ function packShowComments(entry: string) {
 function onPackCommentCountChange(entry: string, count: number) {
   const p = packItems.value.find(x => x.entry === entry)
   if (p) p.comment_count = count
-  const badge = document.getElementById('pcc-' + entry)
-  if (badge) {
-    badge.textContent = String(count || 0)
-  } else {
-    // 卡片不在当前页（例如 mine/分类过滤下已翻页）→ 整格刷新兜底
-    fetchPacks()
-  }
-}
-
-// ── Packs: window helpers ──
-function packRegisterWindowHelpers() {
-  const w = window as any
-  w.__packShowDetail = (entry: string) => packShowDetail(entry)
-  w.__packDelete = (entry: string) => {
-    const p = packItems.value.find(x => x.entry === entry)
-    packDeleteEntry(entry, p ? p.name : entry)
-  }
-  w.__packCover = (entry: string) => packUploadCover(entry)
-  w.__packShowComments = (entry: string) => packShowComments(entry)
-}
-
-function packUnregisterWindowHelpers() {
-  const w = window as any
-  delete w.__packShowDetail
-  delete w.__packDelete
-  delete w.__packCover
-  delete w.__packShowComments
+  else void fetchPacks()
 }
 
 function onPackKeydown(e: KeyboardEvent) {
@@ -1439,13 +1350,11 @@ function onStorePopState() {
 }
 
 onMounted(() => {
-  packRegisterWindowHelpers()
   document.addEventListener('keydown', onPackKeydown)
   window.addEventListener('popstate', onStorePopState)
-  if (storeView.value === 'packs') fetchPacks()
 })
 onUnmounted(() => {
-  packUnregisterWindowHelpers()
+  packRequest?.abort()
   document.removeEventListener('keydown', onPackKeydown)
   window.removeEventListener('popstate', onStorePopState)
   if (_packSearchTimer.value) clearTimeout(_packSearchTimer.value)
@@ -1537,68 +1446,93 @@ watch(
     </div>
 
     <!-- ── Packs view (v-show to keep refs & state; toggled by storeView) ── -->
-    <div class="packs-panel" v-show="storeView === 'packs'">
-      <div class="packs-toolbar">
-        <div class="packs-actions">
-          <button class="btn btn-pack-create" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
-          <span class="packs-actions-divider"></span>
-          <button class="chip" :class="{ active: packFilter === 'all' }" @click="packSetFilter('all')">{{ t('category.all') }}</button>
-          <button
-            v-if="auth.userAuth"
-            class="chip"
-            :class="{ active: packFilter === 'mine' }"
-            @click="packSetFilter('mine')"
-          >{{ t('store.filter.mine') }}</button>
+    <CatalogLayout v-show="storeView === 'packs'" ref="packLayout"
+      :page="packPage" :total-pages="packTotalPages" :busy="packLoading"
+      :list-label="t('store.tab.packs')" :pagination-label="t('store.pack_pagination')"
+      :filter-summary="getCategory(packListCat).name + (packFilter === 'mine' ? ' · ' + t('store.filter.mine') : '')"
+      @update:page="packSetPage" @update:page-size="setPackPageSize">
+      <template #tools>
+        <input v-model="packSearch" type="search" :placeholder="t('pack.search_placeholder')"
+          :aria-label="t('pack.search_placeholder')" autocomplete="off" @input="onPackSearch" @keydown.enter.prevent="applyPackSearch" />
+        <select :value="packSort" class="catalog-sort" :aria-label="t('store.sort.label')"
+          @change="packSetSort(($event.target as HTMLSelectElement).value as PackSort)">
+          <option v-for="sort in PACK_SORTS" :key="sort" :value="sort">{{ t(`store.sort.${sort}`) }}</option>
+        </select>
+        <button type="button" class="btn" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
+      </template>
+      <template #filters>
+        <div v-if="auth.userAuth" class="sidebar-group sidebar-group-columns" role="group" :aria-label="t('store.filters')">
+          <button type="button" class="btn sidebar-option" :aria-pressed="packFilter === 'all'"
+            @click="packSetFilter('all')">{{ t('category.all') }}</button>
+          <button type="button" class="btn sidebar-option" :aria-pressed="packFilter === 'mine'"
+            @click="packSetFilter('mine')">{{ t('store.filter.mine') }}</button>
         </div>
-        <div class="packs-notice" v-if="packNotice">
-          <span>{{ packNotice.text }}</span>
-          <button v-if="packNotice.entry" class="btn-sm btn-detail-sm" @click="packShowDetail(packNotice.entry || '')">{{ t('store.btn.view') }}</button>
-          <button class="btn-sm" :title="t('common.close')" @click="packClearNotice()">×</button>
-        </div>
-        <div class="category-chips pack-cat-chips">
-          <button
-            v-for="c in CATEGORIES"
-            :key="c.slug"
-            type="button"
-            class="chip"
-            :class="[
-              c.slug ? `chip-${c.slug}` : '',
-              { active: packListCat === c.slug }
-            ]"
-            :data-cat="c.slug"
-            @click="packSetListCat(c.slug)"
-          >
-            {{ c.icon }} {{ c.name }}
+        <div class="sidebar-group sidebar-group-columns" role="group" :aria-label="t('dev.field.category')">
+          <button v-for="category in CATEGORIES" :key="category.slug" type="button" class="btn sidebar-option sidebar-option-flat"
+            :aria-pressed="packListCat === category.slug" @click="packSetListCat(category.slug)">
+            {{ category.icon }} {{ category.name }}
           </button>
         </div>
-        <div class="search-sort-row">
-          <input
-            type="search"
-            v-model="packSearch"
-            :placeholder="t('pack.search_placeholder')"
-            :aria-label="t('pack.search_placeholder')"
-            @input="onPackSearch()"
-            autocomplete="off"
-          />
-          <div class="sort-btns">
-            <button class="btn-sort" :class="{ active: packSort === 'newest' }" @click="packSetSort('newest')">{{ t('store.sort.newest') }}</button>
-            <button class="btn-sort" :class="{ active: packSort === 'downloads' }" @click="packSetSort('downloads')">{{ t('store.sort.downloads') }}</button>
-            <button class="btn-sort" :class="{ active: packSort === 'hot' }" @click="packSetSort('hot')">{{ t('store.sort.hot') }}</button>
+        <details class="install-help">
+          <summary>{{ t('store.install_help') }}</summary>
+          <p class="upload-hint">{{ t('store.pack_install_hint') }}</p>
+          <p class="upload-hint">{{ t('store.pack_hint') }}</p>
+        </details>
+      </template>
+      <template v-if="packNotice" #manage>
+        <div class="packs-notice" role="status">
+          <span>{{ packNotice.text }}</span>
+          <button v-if="packNotice.entry" type="button" class="btn-sm btn-detail-sm"
+            @click="packShowDetail(packNotice.entry)">{{ t('store.btn.view') }}</button>
+          <button type="button" class="btn-sm" :aria-label="t('common.close')" @click="packClearNotice">×</button>
+        </div>
+      </template>
+      <template #status>
+        <p v-if="packLoading" class="catalog-status" role="status">{{ t('common.loading') }}</p>
+        <p v-else-if="packFailed" class="catalog-status" role="alert">
+          {{ t('store.packs_load_failed') }} <button type="button" class="btn" @click="fetchPacks">{{ t('common.retry') }}</button>
+        </p>
+        <p v-else-if="!packItems.length" class="catalog-status">{{ t('store.packs_empty') }}</p>
+      </template>
+      <article v-for="pack in packItems" :key="pack.entry" class="plugin-card">
+        <PluginCover :plugin="pack" kind="pack" :revision="packCoverRevisions.get(pack.entry)" />
+        <div class="card-body">
+          <div class="card-meta-row">
+            <span :class="['card-category', 'cat-' + getCategory(pack.category || 'other').slug]">
+              {{ getCategory(pack.category || 'other').icon }} {{ getCategory(pack.category || 'other').name }}
+            </span>
+            <span class="card-stats" :title="t('store.plugin_count')">🧩 {{ t('store.plugin_count_value', { count: pack.plugin_count || 0 }) }}</span>
+          </div>
+          <h3 class="card-title" :title="pack.name">
+            <button type="button" @click="packShowDetail(pack.entry)">{{ pack.name }}</button>
+          </h3>
+          <div class="card-author">
+            <RouterLink :to="{ name: 'developer', params: { username: pack.by } }" class="author-avatar-link">
+              <img :src="'/api/users/' + encodeURIComponent(pack.by) + '/avatar'" :alt="pack.by" loading="lazy"
+                @error="($event.target as HTMLImageElement).hidden = true" />
+            </RouterLink>
+            <RouterLink :to="{ name: 'developer', params: { username: pack.by } }">{{ pack.by }}</RouterLink>
+            <span class="card-version">v{{ pack.version }}</span>
+          </div>
+          <p class="card-desc">{{ pack.desc || t('store.no_desc') }}</p>
+        </div>
+        <div class="card-footer">
+          <div class="card-stats">
+            <span :title="t('dev.field.downloads')">⬇ {{ pack.downloads || 0 }}</span>
+            <span :title="t('common.comments')">💬 {{ pack.comment_count || 0 }}</span>
+            <span :title="t('dev.field.published')">📅 {{ fmtDate(pack.published_at) }}</span>
+          </div>
+          <div class="card-actions">
+            <button type="button" class="btn-sm btn-detail-sm" @click="packShowDetail(pack.entry)">📄 {{ t('dev.detail') }}</button>
+            <button type="button" class="btn-sm btn-comment-sm" @click="packShowComments(pack.entry)">💬 {{ t('common.comments') }}</button>
+            <button v-if="isMyPack(pack)" type="button" class="btn-sm btn-pack-cover-sm"
+              @click="packUploadCover(pack.entry)">{{ t('store.btn.cover') }}</button>
+            <button v-if="canModifyPack(pack)" type="button" class="btn-sm btn-danger-sm"
+              @click="packDeleteEntry(pack.entry, pack.name)">{{ t('common.delete') }}</button>
           </div>
         </div>
-        <p class="pack-install-hint">
-          {{ t('store.pack_install_hint') }}
-        </p>
-      </div>
-
-      <!-- pack grid -->
-      <div class="plugin-grid" id="packGrid" ref="packGridRef" tabindex="0" :aria-label="t('store.tab.packs')"></div>
-
-      <!-- pack pagination -->
-      <FixedPagination :page="packPage" :total-pages="packTotalPages" :label="t('store.pack_pagination')"
-        @update:page="packSetPage" />
-    </div>
-    <!-- /.packs-panel -->
+      </article>
+    </CatalogLayout>
 
     <section v-show="storeView === 'plugins' && uploadVisible" id="plugin-upload" class="upload-box">
       <h2>{{ t('store.upload.title') }}</h2>
@@ -2422,67 +2356,9 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   background: #868e96;
   border-color: #868e96;
 }
-:where(.plugin-store) .search-sort-row {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-:where(.plugin-store) .search-sort-row input[type="search"] {
-  flex: 1 1 250px;
-  min-width: 0;
-}
-:where(.plugin-store) .sort-btns {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-:where(.plugin-store) .btn-sort {
-  padding: 5px 12px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: 0.82rem;
-  transition: all 0.15s;
-}
-:where(.plugin-store) .btn-sort:hover {
-  border-color: var(--accent);
-  color: var(--text);
-}
-:where(.plugin-store) .btn-sort.active {
-  background: var(--accent);
-  color: #000;
-  border-color: var(--accent);
-  font-weight: 600;
-}
 :where(.plugin-store) .rank-link { font-size: .84rem; padding: 4px 2px; }
 :where(.plugin-store) .install-help { margin-top: 8px; color: var(--text-dim); font-size: .85rem; }
 :where(.plugin-store) .install-help summary { width: fit-content; cursor: pointer; }
-
-/* ── Plugin grid ───────────────────────────────── */
-:where(.plugin-store) .plugin-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
-}
-:where(.plugin-store) .grid-loading,
-:where(.plugin-store) .grid-empty {
-  grid-column: 1 / -1;
-  text-align: center;
-  color: var(--text-dim);
-  padding: 48px;
-  font-size: 0.95rem;
-}
-:where(.plugin-store) .grid-loading::before {
-  content: "⏳ ";
-}
-:where(.plugin-store) .grid-empty::before {
-  content: "📭 ";
-}
 
 :where(.plugin-store) .admin-batch-bar {
   display: flex;
@@ -2717,11 +2593,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   color: var(--text);
 }
 @media (max-width: 640px) {
-  :where(.plugin-store) .search-sort-row input[type="search"] { flex-basis: 100%; }
   :where(.plugin-store) .top-bar-actions .btn { white-space: normal; }
-  :where(.plugin-store) .plugin-grid {
-    grid-template-columns: 1fr;
-  }
   :where(.plugin-store) .top-bar-actions {
     width: 100%;
   }
@@ -2729,15 +2601,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
     flex: 1;
   }
 }
-@media (max-width: 900px) {
-  :where(.plugin-store) .plugin-grid {
-    grid-template-columns: repeat(
-      auto-fill,
-      minmax(230px, 1fr)
-    );
-  }
-}
-
 /* ── Packs ───────────────────────────────────────── */
 :where(.plugin-store) .view-switch {
   display: inline-flex;
@@ -2767,51 +2630,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   color: #000;
   font-weight: 700;
 }
-:where(.plugin-store) .packs-panel {
-  min-height: 0;
-  flex: 1;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-:where(.plugin-store) #packGrid {
-  align-content: start;
-  margin: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  padding: 4px 4px 12px;
-}
-:where(.plugin-store) .packs-toolbar {
-  margin: 4px 0 10px;
-  max-height: 38dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-:where(.plugin-store) .packs-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-:where(.plugin-store) .packs-actions-divider {
-  width: 1px;
-  height: 22px;
-  background: var(--border);
-  margin: 0 4px;
-  flex-shrink: 0;
-}
-:where(.plugin-store) .btn-pack-create {
-  border-color: #7c4dff;
-  color: #c4b5fd;
-  background: #221a3a;
-}
-:where(.plugin-store) .btn-pack-create:hover {
-  background: #2d2450;
-  color: #e9ddff;
-}
 :where(.plugin-store) .packs-notice {
   display: flex;
   align-items: center;
@@ -2823,36 +2641,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 0.85rem;
-}
-:where(.plugin-store) .pack-install-hint {
-  margin: 0;
-  font-size: 0.78rem;
-  color: var(--text-dim);
-}
-:where(.plugin-store) .pack-card-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-:where(.plugin-store) .pack-card-cat-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-:where(.plugin-store) .pack-card-cat-row .card-category {
-  font-size: 0.72rem;
-  padding: 1px 8px;
-}
-:where(.plugin-store) .pack-card-title-row .card-title {
-  flex: 1;
-  min-width: 0;
-}
-:where(.plugin-store) .pack-card-hint {
-  font-size: 0.68rem;
-  color: var(--text-dim);
-  line-height: 1.4;
 }
 :where(.plugin-store) .btn-pack-cover-sm {
   border-color: #a86a2f;
@@ -2871,18 +2659,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 :where(.plugin-store) .btn-pack-edit-sm:hover {
   background: #2d2450;
   color: #e9ddff;
-}
-:where(.plugin-store) .pack-cmt-count {
-  display: inline-block;
-  min-width: 16px;
-  text-align: center;
-  margin-left: 4px;
-  padding: 0 4px;
-  border-radius: 9px;
-  font-size: 0.72rem;
-  line-height: 1.4;
-  background: rgba(136, 200, 144, 0.15);
-  color: #88c890;
 }
 :where(.plugin-store) .pack-entry-readonly {
   background: var(--bg);
@@ -3011,9 +2787,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 :where(.plugin-store) .pack-form-cats .chip {
   padding: 2px 10px;
   font-size: 0.78rem;
-}
-:where(.plugin-store) .pack-cat-chips {
-  margin-bottom: 0;
 }
 :where(.plugin-store) .pack-picker-search {
   display: flex;

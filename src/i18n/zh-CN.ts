@@ -638,6 +638,7 @@ export const zhCN = {
   'category.other': '其他',
   // ── 插件下载热度榜 ─────────────────────────────
   'rank.title': '插件下载热度榜',
+  'rank.pagination': '热度榜分页',
   'rank.window': '统计窗口',
   'rank.days': '{n} 天',
   'rank.chart.title': '下载增量 Top 10',

@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import FixedPagination from '../components/FixedPagination.vue'
+import PluginCatalog from '../components/PluginCatalog.vue'
+import { CATEGORIES, getCategory } from '../utils/plugins'
 import LoginDialog from '../components/LoginDialog.vue'
 import { useAuthStore, type UserAuth } from '../stores/auth'
 import { escHtml, mdToHtml } from '../utils/markdown'
@@ -9,36 +13,7 @@ import { t } from '../i18n'
 const auth = useAuthStore()
 
 const FEATURE_COLLECTIONS_UI = false
-// name 用 getter，模板/拼接 HTML 读取时都按当前语言取文案
-const CATEGORIES = [
-  { slug: '', icon: '🔍', get name() { return t('category.all') } },
-  { slug: 'gameplay', icon: '🎮', get name() { return t('category.gameplay') } },
-  { slug: 'cosmetic', icon: '🎨', get name() { return t('category.cosmetic') } },
-  { slug: 'display', icon: '🖥️', get name() { return t('category.display') } },
-  { slug: 'tower', icon: '🏰', get name() { return t('category.tower') } },
-  { slug: 'hero', icon: '🦸', get name() { return t('category.hero') } },
-  { slug: 'enemy', icon: '👾', get name() { return t('category.enemy') } },
-  { slug: 'level', icon: '🗺️', get name() { return t('category.level') } },
-  { slug: 'upgrade', icon: '⚙️', get name() { return t('category.upgrade') } },
-  { slug: 'generation', icon: '🧬', get name() { return t('category.generation') } },
-  { slug: 'spell', icon: '✨', get name() { return t('category.spell') } },
-  { slug: 'other', icon: '📦', get name() { return t('category.other') } },
-]
-const PAGE_SIZE = 15
-
-const currentSort = ref('hot')
-const currentCategory = ref('')
-const currentSearch = ref('')
-const currentBranch = ref<'master' | 'dev'>('master')
-const onlyDeprecated = ref(false)
-const currentPage = ref(1)
-const totalPlugins = ref(0)
-const currentItems = ref<any[]>([])
-const _searchTimer = ref<ReturnType<typeof setTimeout> | null>(null)
 const _pendingEntry = ref<string | null>(null)
-const _commentEntry = ref<string | null>(null)
-const _commentAuthor = ref('')
-const commentPluginName = ref('')
 const _zipFile = ref<File | null>(null)
 const _coverFile = ref<File | null>(null)
 const _coverPreviewUrl = ref<string | null>(null)
@@ -72,73 +47,18 @@ const collectionsList = ref<any[]>([])
 const collectionsFilter = ref('all')
 const collectionsLoading = ref(false)
 
-const commentTag = ref('general')
-const commentContent = ref('')
-const commentStatus = ref('')
-const repliesOpen = ref<Record<number, boolean>>({})
-const replyContents = ref<Record<number, string>>({})
-
 const __collectionPickMode = ref<{ collectionId: number; entries: string[] } | null>(null)
 
 const zipDropZoneRef = ref<HTMLElement | null>(null)
 const coverDropZoneRef = ref<HTMLElement | null>(null)
 const coverPreviewRef = ref<HTMLElement | null>(null)
-const searchBoxRef = ref<HTMLInputElement | null>(null)
-const pluginGridRef = ref<HTMLElement | null>(null)
-const paginationRef = ref<HTMLElement | null>(null)
 const adminTokenInputRef = ref<HTMLInputElement | null>(null)
-const commentTextareaRef = ref<HTMLTextAreaElement | null>(null)
-
 const showCollectionModal = ref(false)
 const showCollectionsListModal = ref(false)
 const showUserModal = ref(false)
 const showUpload = ref(false)
 const showAdminModal = ref(false)
 const showDeleteModal = ref(false)
-const showDetailModal = ref(false)
-const showCommentsModal = ref(false)
-
-const detailTitle = ref('')
-const detailPluginInfoHtml = ref('')
-const detailContentHtml = ref('')
-let _detailDeprecatedReason = ''
-
-async function copyDeprecatedReason(ev?: Event) {
-  const text = _detailDeprecatedReason
-  const btn = (ev?.target as HTMLElement | null) || null
-  if (!text) return
-
-  let ok = false
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(text)
-      ok = true
-    } else {
-      const ta = document.createElement('textarea')
-      ta.value = text
-      ta.style.position = 'fixed'
-      ta.style.opacity = '0'
-      document.body.appendChild(ta)
-      ta.select()
-      ok = document.execCommand('copy')
-      document.body.removeChild(ta)
-    }
-  } catch {
-    ok = false
-  }
-
-  if (btn) {
-    const old = btn.textContent
-    btn.textContent = ok ? `📋 ${t('store.deprecated.copied')}` : `📋 ${t('store.deprecated.copy_failed')}`
-    setTimeout(() => { btn.textContent = old }, 1500)
-  }
-}
-
-
-const totalPages = computed(() => Math.max(1, Math.ceil(totalPlugins.value / PAGE_SIZE)))
-
-const isLoggedIn = computed(() => auth.userAuth !== null)
-
 const userBtnLabel = computed(() => {
   if (auth.userAuth) return t('dev.login.logged_in', { name: auth.userAuth.username })
   return t('store.user.login')
@@ -165,255 +85,30 @@ const meAvatarHtml = computed(() => {
 
 const uploadVisible = computed(() => showUpload.value && auth.isLoggedIn)
 
-const detailModalTitle = computed(() => detailTitle.value)
-
-const encURI = (s: string) => encodeURIComponent(s)
 const fmtDate = (s: string | null | undefined) => s ? s.slice(0, 10) : '—'
+
+const route = useRoute()
+const router = useRouter()
+const catalog = ref<InstanceType<typeof PluginCatalog>>()
+const currentItems = computed(() => catalog.value?.items ?? [])
+const currentBranch = computed(() => catalog.value?.branch ?? 'master')
+
+function fetchPage() {
+  return catalog.value?.reload()
+}
 
 onMounted(() => {
   const w = window as any
-  w.__setPage = (p: number) => { currentPage.value = p; fetchPage() }
-  w.__toggleCategory = (cat: string) => { currentCategory.value = cat; currentPage.value = 1; fetchPage() }
-  w.__toggleFavorite = (e: Event, entry: string) => toggleFavorite(e, entry)
-  w.__toggleLike = (e: Event, entry: string) => toggleLike(e, entry)
-  w.__showDetail = (entry: string) => showDetail(entry)
-  w.__showComments = (entry: string) => showComments(entry)
-  w.__copyDeprecatedReason = (ev: Event) => copyDeprecatedReason(ev)
-  w.__toggleUser = () => toggleUser()
-  w.__openDelete = (entry: string) => openDelete(entry)
-  w.__confirmDelete = () => confirmDelete()
-  w.__togglePluginSelect = (ev: Event, entry: string) => togglePluginSelection(ev, entry)
   w.__setCollectionsFilter = (mode: string) => setCollectionsFilter(mode)
   w.__toggleCollectionFollow = (id: number, followed: boolean) => toggleCollectionFollow(id, followed)
   w.__deleteCollection = (id: number, name: string) => deleteCollection(id, name)
 })
 
 onUnmounted(() => {
-  delete (window as any).__setPage
-  delete (window as any).__toggleCategory
-  delete (window as any).__toggleFavorite
-  delete (window as any).__toggleLike
-  delete (window as any).__showDetail
-  delete (window as any).__showComments
-  delete (window as any).__copyDeprecatedReason
-  delete (window as any).__toggleUser
-  delete (window as any).__openDelete
-  delete (window as any).__confirmDelete
-  delete (window as any).__togglePluginSelect
   delete (window as any).__setCollectionsFilter
   delete (window as any).__toggleCollectionFollow
   delete (window as any).__deleteCollection
 })
-
-function getCategory(slug: string) {
-  return CATEGORIES.find(c => c.slug === slug) || CATEGORIES[CATEGORIES.length - 1]
-}
-
-function canModify(p: any) {
-  if (auth.adminToken) return true
-  if (auth.userAuth && p.by === auth.userAuth.username) return true
-  return false
-}
-
-function setCategory(cat: string) {
-  currentCategory.value = cat
-  currentPage.value = 1
-  fetchPage()
-}
-
-function setSort(mode: string) {
-  currentSort.value = mode
-  currentPage.value = 1
-  fetchPage()
-}
-
-function setBranch(branch: 'master' | 'dev') {
-  if (currentBranch.value === branch) return
-  currentBranch.value = branch
-  currentPage.value = 1
-  fetchPage()
-}
-
-function toggleDeprecatedFilter() {
-  onlyDeprecated.value = !onlyDeprecated.value
-  currentPage.value = 1
-  fetchPage()
-}
-
-function onSearch() {
-  if (_searchTimer.value) clearTimeout(_searchTimer.value)
-  _searchTimer.value = setTimeout(() => {
-    currentPage.value = 1
-    fetchPage()
-  }, 400)
-}
-
-async function fetchPage() {
-  if (!pluginGridRef.value) return
-  selectedPluginEntries.value = new Set()
-  pluginGridRef.value.innerHTML =
-    '<div class="grid-loading" style="grid-column:1/-1;padding:48px;text-align:center;color:#666">' + t('common.loading') + '</div>'
-  const params = new URLSearchParams({
-    sort: currentSort.value,
-    page: String(currentPage.value),
-    limit: String(PAGE_SIZE),
-    branch: currentBranch.value,
-  })
-  if (currentCategory.value) params.set('category', currentCategory.value)
-  if (currentSearch.value.trim()) params.set('q', currentSearch.value.trim())
-  if (onlyDeprecated.value) params.set('only_deprecated', 'true')
-  try {
-    const resp = await fetch('/plugins/list?' + params)
-    if (resp.ok) {
-      const data = await resp.json()
-      totalPlugins.value = data.total || 0
-      currentItems.value = data.items || []
-      const items = currentItems.value
-      const pages = totalPages.value
-      if (items.length === 0) {
-        pluginGridRef.value.innerHTML =
-          '<div class="grid-empty" style="grid-column:1/-1;padding:48px;text-align:center;color:#666">' + t('store.empty.plugins') + '</div>'
-      } else {
-        pluginGridRef.value.innerHTML = items.map(p => renderCardHtml(p)).join('')
-      }
-      renderPagination(totalPlugins.value, pages)
-      return
-    }
-  } catch (_) {}
-  pluginGridRef.value.innerHTML =
-    '<div class="grid-empty" style="grid-column:1/-1;padding:48px;text-align:center;color:#666">' + t('store.load_failed_retry') + '</div>'
-  renderPagination(0, 1)
-}
-
-function renderPagination(total: number, pages: number) {
-  const el = paginationRef.value
-  if (!el) return
-  if (pages <= 1) {
-    el.innerHTML = ''
-    return
-  }
-  const show = new Set(
-    [1, pages, currentPage.value, currentPage.value - 1, currentPage.value + 1]
-      .filter(p => p >= 1 && p <= pages),
-  )
-  const sorted = [...show].sort((a, b) => a - b)
-  let html = `<button class="page-btn" onclick="window.__setPage(${currentPage.value - 1})" ${currentPage.value === 1 ? 'disabled' : ''}>‹</button>`
-  let prev = 0
-  for (const p of sorted) {
-    if (p - prev > 1) html += '<span class="page-ellipsis">…</span>'
-    html += `<button class="page-btn${p === currentPage.value ? ' active' : ''}" onclick="window.__setPage(${p})">${p}</button>`
-    prev = p
-  }
-  html += `<button class="page-btn" onclick="window.__setPage(${currentPage.value + 1})" ${currentPage.value === pages ? 'disabled' : ''}>›</button>`
-  html += `<span style="font-size:0.8rem;color:var(--text-dim);margin-left:6px">${t('store.count_suffix', { total })}</span>`
-  el.innerHTML = html
-}
-;(window as any).__setPage = (p: number) => {
-  currentPage.value = p
-  fetchPage()
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-}
-
-function renderCardHtml(p: any): string {
-  const liked = auth.myLikes.has(p.entry)
-  const favorited = auth.myFollows.has(p.entry)
-  const cat = getCategory(p.category)
-  const coverUrl = p.has_cover
-    ? `/plugins/${encodeURIComponent(p.entry)}/cover?size=thumb`
-    : null
-  const coverHtml = coverUrl
-    ? `<div class="card-cover"><img src="${coverUrl}" alt="" loading="lazy" onerror="this.parentElement.innerHTML='<span class=cover-icon>${escHtml(cat.icon)}</span>';this.parentElement.classList.add('card-cover-placeholder')" /></div>`
-    : `<div class="card-cover card-cover-placeholder"><span class="cover-icon">${escHtml(cat.icon)}</span></div>`
-  const catName = escHtml(cat.name)
-  const entry = escHtml(p.entry)
-  const pname = escHtml(p.name)
-  const pby = escHtml(p.by)
-  const version = escHtml(p.version)
-  const desc = escHtml(p.desc)
-  const filename = encodeURIComponent(p.filename)
-  const catSlug = escHtml(p.category)
-  const likeBtn = liked ? '❤' : '🤍'
-  const likeTitle = liked ? t('dev.unlike') : t('dev.like')
-  const likeCls = liked ? ' liked' : ''
-  const favBtn = favorited ? '⭐' : '☆'
-  const favTitle = favorited ? t('dev.unfavorite') : t('dev.favorite')
-  const favCls = favorited ? ' favorited' : ''
-  const deleteBtn = canModify(p)
-    ? `<button class="btn-sm btn-danger-sm" onclick="window.__openDelete('${entry}')">${t('challenge.btn.delete')}</button>`
-    : ''
-  const deprecated = p.deprecated === true
-  const deprecatedReason = typeof p.deprecated_reason === 'string' ? p.deprecated_reason.trim() : ''
-  const deprecatedTitle = deprecatedReason ? escHtml(deprecatedReason) : t('store.deprecated.reason')
-  const branchName = p.branch === 'dev' ? 'dev' : 'master'
-  const branchBadge = `<span class="card-branch card-branch-${branchName}">${branchName}</span>`
-  const releaseVersion = p.branch === 'dev' && p.release_version ? escHtml(p.release_version) : ''
-  const releaseBadge = releaseVersion
-    ? `<span class="card-release-version" title="${t('store.field.release_version')}">${t('store.field.release_version')} ${releaseVersion}</span>`
-    : ''
-  const downloadBtn = deprecated
-    ? `<button class="btn-sm btn-download-sm" disabled title="${deprecatedTitle}">⛔ ${t('store.deprecated.label')}</button>`
-    : `<a class="btn-sm btn-download-sm" href="/plugins/download/${filename}?branch=${encodeURIComponent(currentBranch.value)}">⬇ ${t('common.download')}</a>`
-  const selected = selectedPluginEntries.value.has(p.entry)
-  const selectBox = auth.adminToken
-    ? `<label class="card-select" title="${t('store.admin.select_plugin')}">
-         <input type="checkbox" data-plugin-entry="${entry}" ${selected ? 'checked' : ''}
-           onchange="window.__togglePluginSelect(event,'${entry}')" />
-       </label>`
-    : ''
-  return `<div class="plugin-card${deprecated ? ' plugin-card-deprecated' : ''}${selected ? ' plugin-card-selected' : ''}" id="card-${entry}">
-    ${selectBox}
-    ${coverHtml}
-    <div class="card-body">
-      <div class="card-meta-row">
-        <span class="card-category cat-${catSlug}">${cat.icon} ${catName}</span>
-        <div style="display: flex; gap: 4px;">
-          <button class="btn-like${favCls}" data-kind="favorite"
-            onclick="window.__toggleFavorite(event,'${entry}')"
-            title="${favTitle}"
-            style="min-width: 28px;">
-            ${favBtn}
-          </button>
-          <button class="btn-like${likeCls}" data-kind="like"
-            onclick="window.__toggleLike(event,'${entry}')"
-            title="${likeTitle}">
-            ${likeBtn}<span id="likes-${entry}">${p.like_count || 0}</span>
-          </button>
-        </div>
-      </div>
-      <div class="card-title" title="${pname}">${pname}</div>
-      ${deprecated ? `<div class="card-deprecated-badge">⛔ ${t('store.deprecated.label')}<a href="javascript:void(0)" class="deprecated-reason-link" onclick="window.__showDetail('${entry}')">${t('store.deprecated.view_reason')}</a></div>` : ''}
-      <div class="card-author">
-        <a href="/developer/${encodeURIComponent(p.by)}" class="author-avatar-link" title="${t('store.author.home', { name: pby })}">
-          <img src="/api/users/${encodeURIComponent(p.by)}/avatar" alt="${pby}" loading="lazy" onerror="this.style.display='none';this.parentElement.textContent='👤';" />
-        </a>
-        <a href="/developer/${encodeURIComponent(p.by)}" class="author-link" title="${t('store.author.view', { name: pby })}">${pby}</a>
-        <span class="card-version">v${version}</span>
-        ${branchBadge}
-        ${releaseBadge}
-      </div>
-      <div class="card-desc">${desc}</div>
-    </div>
-    <div class="card-footer">
-      <div class="card-stats">
-        <span title="${t('dev.field.downloads')}">⬇ ${p.downloads}</span>
-        <span title="${t('store.comment_count')}">💬 ${p.comment_count || 0}</span>
-        <span title="${t('dev.field.published')}">📅 ${fmtDate(p.published_at)}</span>
-      </div>
-      <div class="card-actions">
-        <button class="btn-sm btn-detail-sm"  onclick="window.__showDetail('${entry}')">📄 ${t('dev.detail')}</button>
-        <button class="btn-sm btn-comment-sm" onclick="window.__showComments('${entry}')">💬 ${t('common.comments')}</button>
-        ${downloadBtn}
-        ${deleteBtn}
-      </div>
-    </div>
-  </div>`
-}
-;(window as any).__openDelete = (entry: string) => openDelete(entry)
-;(window as any).__toggleFavorite = (event: Event, entry: string) => toggleFavorite(event, entry)
-;(window as any).__toggleLike = (event: Event, entry: string) => toggleLike(event, entry)
-;(window as any).__showDetail = (entry: string) => showDetail(entry)
-;(window as any).__copyDeprecatedReason = (ev: Event) => copyDeprecatedReason(ev)
-;(window as any).__showComments = (entry: string) => showComments(entry)
 
 function closeModal(id: string) {
   if (id === 'collectionModal') showCollectionModal.value = false
@@ -421,8 +116,6 @@ function closeModal(id: string) {
   else if (id === 'adminModal') showAdminModal.value = false
   else if (id === 'deleteModal') showDeleteModal.value = false
   else if (id === 'devPluginsModal') showDevPluginsModal.value = false
-  else if (id === 'detailModal') showDetailModal.value = false
-  else if (id === 'commentsModal') showCommentsModal.value = false
 }
 
 function onBackdropClick(e: MouseEvent, id: string) {
@@ -495,38 +188,13 @@ async function confirmAdmin() {
 }
 
 // ── Admin batch deprecation ──
-function pluginSelectBoxes(): HTMLInputElement[] {
-  return Array.from(
-    pluginGridRef.value?.querySelectorAll<HTMLInputElement>('input[data-plugin-entry]') || [],
-  )
-}
-
-function syncPluginSelectionDom() {
-  for (const box of pluginSelectBoxes()) {
-    const entry = box.dataset.pluginEntry || ''
-    box.checked = selectedPluginEntries.value.has(entry)
-    box.closest('.plugin-card')?.classList.toggle('plugin-card-selected', box.checked)
-  }
-}
-
-function togglePluginSelection(ev: Event, entry: string) {
-  const target = ev.target as HTMLInputElement | null
-  const next = new Set(selectedPluginEntries.value)
-  if (target?.checked) next.add(entry)
-  else next.delete(entry)
-  selectedPluginEntries.value = next
-  syncPluginSelectionDom()
-}
-
 function selectAllCurrentPage() {
   selectedPluginEntries.value = new Set(currentItems.value.map((p: any) => p.entry))
-  syncPluginSelectionDom()
 }
 
 function clearPluginSelection() {
   selectedPluginEntries.value = new Set()
   batchDeprecateStatus.value = ''
-  syncPluginSelectionDom()
 }
 
 async function batchSetDeprecation(deprecated: boolean) {
@@ -662,171 +330,6 @@ async function uploadPlugin() {
     uploadStatusColor.value = 'var(--danger)'
     uploadStatusText.value = t('common.network_error_detail', { error: e.message })
   }
-}
-
-// ── Like/Favorite ──
-async function toggleLike(event: Event, entry: string) {
-  event.stopPropagation()
-  if (!auth.userAuth) {
-    toggleUser()
-    return
-  }
-  const liked = auth.myLikes.has(entry)
-  const method = liked ? 'DELETE' : 'POST'
-  try {
-    const resp = await fetch(`/plugins/${encodeURIComponent(entry)}/like`, {
-      method,
-      headers: auth.bearerHeaders() as Record<string, string>,
-    })
-    if (resp.ok) {
-      const data = await resp.json()
-      if (liked) auth.myLikes.delete(entry)
-      else auth.myLikes.add(entry)
-      const p = currentItems.value.find(x => x.entry === entry)
-      if (p) p.like_count = data.like_count
-      const cardEl = document.getElementById(`card-${entry}`)
-      const likeBtn = cardEl?.querySelector('.btn-like[data-kind="like"]') as HTMLElement
-      if (likeBtn) {
-        likeBtn.classList.toggle('liked', !liked)
-        likeBtn.title = liked ? t('dev.like') : t('dev.unlike')
-        likeBtn.innerHTML = `${!liked ? '❤' : '🤍'}<span id="likes-${entry}">${data.like_count}</span>`
-      }
-    } else if (resp.status === 401) {
-      auth.clearUserAuth()
-      toggleUser()
-    } else {
-      const msg = await resp.text()
-      alert(t('store.like_failed', { error: msg || `HTTP ${resp.status}` }))
-    }
-  } catch (e: any) {
-    alert(t('store.network_error_colon', { error: e?.message || e }))
-  }
-}
-
-async function toggleFavorite(event: Event, entry: string) {
-  event.stopPropagation()
-  if (!auth.userAuth) {
-    toggleUser()
-    return
-  }
-  const favorited = auth.myFollows.has(entry)
-  const method = favorited ? 'DELETE' : 'POST'
-  try {
-    const resp = await fetch(`/plugins/${encodeURIComponent(entry)}/follow`, {
-      method,
-      headers: auth.bearerHeaders() as Record<string, string>,
-    })
-    if (resp.ok) {
-      if (favorited) auth.myFollows.delete(entry)
-      else auth.myFollows.add(entry)
-      const cardEl = document.getElementById(`card-${entry}`)
-      if (cardEl) {
-        const favBtn = cardEl.querySelector('.btn-like[data-kind="favorite"]') as HTMLElement
-        if (favBtn) {
-          favBtn.classList.toggle('favorited', !favorited)
-          favBtn.title = favorited ? t('dev.favorite') : t('dev.unfavorite')
-          favBtn.textContent = !favorited ? '⭐' : '☆'
-        }
-      }
-    } else if (resp.status === 401) {
-      auth.clearUserAuth()
-      toggleUser()
-    }
-  } catch (_) {}
-}
-
-// ── Detail modal ──
-async function showDetail(entry: string) {
-  const plugin = currentItems.value.find(p => p.entry === entry)
-  if (!plugin) return
-  detailTitle.value = plugin.name
-  const cat = getCategory(plugin.category)
-  const deprecated = plugin.deprecated === true
-  const deprecatedReason = typeof plugin.deprecated_reason === 'string' ? plugin.deprecated_reason.trim() : ''
-  _detailDeprecatedReason = deprecatedReason
-  const deprecatedHtml = deprecated
-    ? `<div class="detail-deprecated">
-        <div class="detail-deprecated-title">⛔ ${t('store.deprecated.label')}${deprecatedReason
-          ? `<button class="btn-sm detail-deprecated-copy" onclick="window.__copyDeprecatedReason(event)">📋 ${t('store.deprecated.copy')}</button>`
-          : ''}</div>
-        <div class="detail-deprecated-hint">${t('store.deprecated.reason')}</div>
-        ${deprecatedReason
-          ? `<pre class="detail-deprecated-trace">${escHtml(deprecatedReason)}</pre>`
-          : `<div class="detail-deprecated-empty">${t('store.deprecated.no_reason')}</div>`}
-      </div>`
-    : ''
-  const releaseHtml = plugin.branch === 'dev' && plugin.release_version
-    ? `<div><span>${t('store.field.release_version')}</span><br><strong>${escHtml(plugin.release_version)}</strong></div>`
-    : ''
-  detailPluginInfoHtml.value = `${deprecatedHtml}<div><span>${t('dev.field.version')}</span><br><strong>${escHtml(plugin.version)}</strong></div>
-    ${releaseHtml}
-    <div><span>${t('dev.field.author')}</span><br><a href="/developer/${encodeURIComponent(plugin.by)}" target="_blank" style="color:var(--accent2)">${escHtml(plugin.by)}</a></div>
-    <div><span>${t('dev.field.category')}</span><br><strong>${cat.icon} ${escHtml(cat.name)}</strong></div>
-    <div><span>${t('dev.field.downloads')}</span><br><strong>${plugin.downloads}</strong></div>
-    <div><span>${t('dev.field.published')}</span><br><strong>${fmtDate(plugin.published_at)}</strong></div>`
-  detailContentHtml.value = '<div style="text-align:center;padding:20px;color:#666">' + t('common.loading') + '</div>'
-  showDetailModal.value = true
-  try {
-    const resp = await fetch('/plugins/' + encodeURIComponent(entry) + '/readme')
-    if (resp.ok) {
-      const text = await resp.text()
-      detailContentHtml.value = mdToHtml(text)
-    } else {
-      detailContentHtml.value = `<p style="color:var(--text-dim);text-align:center">${t('dev.no_plugin_desc')}</p><p style="color:var(--text-dim);text-align:center">${escHtml(plugin.desc)}</p>`
-    }
-  } catch (e: any) {
-    detailContentHtml.value = t('dev.load_failed_detail', { error: e.message })
-  }
-}
-
-// ── Comments modal ──
-function showComments(entry: string) {
-  const plugin = currentItems.value.find(p => p.entry === entry)
-  _commentEntry.value = entry
-  _commentAuthor.value = plugin?.by || ''
-  commentPluginName.value = plugin?.name || entry
-  showCommentsModal.value = true
-}
-
-function onCommentCountChange(entry: string, count: number) {
-  const p = currentItems.value.find(x => x.entry === entry)
-  if (p) p.comment_count = count
-}
-
-// ── Change cover ──
-function changeCover(entry: string) {
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = 'image/*'
-  input.onchange = async () => {
-    const file = input.files?.[0]
-    if (!file) return
-    if (file.size > 2 * 1024 * 1024) {
-      alert(t('store.cover_too_large'))
-      return
-    }
-    const resp = await fetch(`/plugins/${encodeURIComponent(entry)}/cover`, {
-      method: 'POST',
-      headers: auth.bearerHeaders() as Record<string, string>,
-      body: file,
-    })
-    if (resp.ok) {
-      const card = document.getElementById(`card-${entry}`)
-      if (card) {
-        const img = card.querySelector('.card-cover img') as HTMLImageElement | null
-        const url = `/plugins/${encodeURIComponent(entry)}/cover?size=thumb&t=${Date.now()}`
-        if (img) {
-          img.src = url
-        } else {
-          const cover = card.querySelector('.card-cover') as HTMLElement
-          if (cover) cover.innerHTML = `<img src="${url}" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;display:block">`
-        }
-      }
-    } else {
-      alert(t('store.cover_upload_failed', { error: await resp.text() }))
-    }
-  }
-  input.click()
 }
 
 // ── Delete ──
@@ -1140,8 +643,6 @@ function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     showAdminModal.value = false
     showDeleteModal.value = false
-    showDetailModal.value = false
-    showCommentsModal.value = false
   }
 }
 
@@ -1149,7 +650,6 @@ onMounted(async () => {
   document.addEventListener('keydown', onKeydown)
   initDropZones()
   await auth.restoreSession('plugins')
-  fetchPage()
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeydown)
@@ -1163,11 +663,11 @@ const PACK_PICKER_LIMIT = 20
 
 const storeView = ref<'plugins' | 'packs'>(getInitialStoreView())
 const packGridRef = ref<HTMLElement | null>(null)
-const packPaginationRef = ref<HTMLElement | null>(null)
 const packSort = ref<'newest' | 'downloads' | 'hot'>('newest')
 const packSearch = ref('')
 const packPage = ref(1)
 const packTotal = ref(0)
+const packTotalPages = computed(() => Math.max(1, Math.ceil(packTotal.value / PACK_PAGE_SIZE)))
 const packItems = ref<any[]>([])
 const packFilter = ref<'all' | 'mine'>('all')
 const packListCat = ref('')
@@ -1224,19 +724,10 @@ function getInitialStoreView(): 'plugins' | 'packs' {
   return 'plugins'
 }
 
-function updateStoreViewUrl(view: 'plugins' | 'packs') {
-  try {
-    const url = new URL(window.location.href)
-    if (view === 'packs') url.searchParams.set('view', 'packs')
-    else url.searchParams.delete('view')
-    window.history.replaceState(null, '', url.pathname + url.search + url.hash)
-  } catch (_) { /* ignore */ }
-}
-
 function switchStoreView(view: 'plugins' | 'packs') {
   if (storeView.value === view) return
   storeView.value = view
-  updateStoreViewUrl(view)
+  router.replace({ query: { ...route.query, view: view === 'packs' ? view : undefined } })
   if (view === 'packs') {
     fetchPacks()
   }
@@ -1285,6 +776,7 @@ function canModifyPack(p: any) {
 async function fetchPacks() {
   const grid = packGridRef.value
   if (!grid) return
+  grid.scrollTo(0, 0)
   grid.innerHTML =
     '<div class="grid-loading" style="grid-column:1/-1;padding:48px;text-align:center;color:#666">' + t('common.loading') + '</div>'
   try {
@@ -1302,7 +794,6 @@ async function fetchPacks() {
         packItems.value = mineAll.slice(start, start + PACK_PAGE_SIZE)
         packTotal.value = mineAll.length
         renderPackGrid()
-        renderPackPagination(packTotal.value, pages)
         return
       }
     }
@@ -1329,11 +820,11 @@ async function fetchPacks() {
     }
     packItems.value = data?.items || []
     renderPackGrid()
-    renderPackPagination(packTotal.value, Math.max(1, Math.ceil(packTotal.value / PACK_PAGE_SIZE)))
   } catch (e: any) {
     grid.innerHTML =
       '<div class="grid-empty" style="grid-column:1/-1;padding:48px;text-align:center;color:#666">' + t('store.packs_load_failed') + '</div>'
-    renderPackPagination(0, 1)
+    packTotal.value = 0
+    packPage.value = 1
   }
 }
 
@@ -1410,7 +901,6 @@ function packSetPage(p: number) {
   if (p < 1) return
   packPage.value = p
   fetchPacks()
-  window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 function renderPackGrid() {
@@ -1422,30 +912,6 @@ function renderPackGrid() {
     return
   }
   grid.innerHTML = packItems.value.map(p => packCardHtml(p)).join('')
-}
-
-function renderPackPagination(total: number, pages: number) {
-  const el = packPaginationRef.value
-  if (!el) return
-  if (pages <= 1) {
-    el.innerHTML = ''
-    return
-  }
-  const show = new Set(
-    [1, pages, packPage.value, packPage.value - 1, packPage.value + 1]
-      .filter(p => p >= 1 && p <= pages),
-  )
-  const sorted = [...show].sort((a, b) => a - b)
-  let html = `<button class="page-btn" onclick="window.__packSetPage(${packPage.value - 1})" ${packPage.value === 1 ? 'disabled' : ''}>‹</button>`
-  let prev = 0
-  for (const p of sorted) {
-    if (p - prev > 1) html += '<span class="page-ellipsis">…</span>'
-    html += `<button class="page-btn${p === packPage.value ? ' active' : ''}" onclick="window.__packSetPage(${p})">${p}</button>`
-    prev = p
-  }
-  html += `<button class="page-btn" onclick="window.__packSetPage(${packPage.value + 1})" ${packPage.value === pages ? 'disabled' : ''}>›</button>`
-  html += `<span style="font-size:0.8rem;color:var(--text-dim);margin-left:6px">${t('store.count_suffix', { total })}</span>`
-  el.innerHTML = html
 }
 
 function packCardHtml(p: any): string {
@@ -1579,7 +1045,7 @@ function packMembersHtml(members: any[]): string {
     const downloads = m.exists ? (m.downloads ?? 0) : '—'
     const offBadge = m.exists ? '' : ` <span class="pack-off-badge">${t('store.off_shelf')}</span>`
     const viewBtn = m.exists
-      ? `<button class="btn-sm btn-detail-sm" onclick="window.__packJumpToPlugin('${mentry}')">${t('store.view_plugin')}</button>`
+      ? `<a class="btn-sm btn-detail-sm" href="${escHtml(router.resolve({ name: 'pluginDetail', params: { entry: m.entry }, query: { view: 'packs' } }).href)}">${t('store.view_plugin')}</a>`
       : ''
     return `<tr>
       <td><span class="pack-member-name">${displayName}</span>${offBadge}<div class="pack-member-entry">${mentry}</div></td>
@@ -1593,46 +1059,6 @@ function packMembersHtml(members: any[]): string {
       <tbody>${rows}</tbody>
     </table></div>
   </div>`
-}
-
-async function packJumpToPlugin(entry: string) {
-  // 先关掉整合包详情并切回插件商店视图（不改动插件视图既有列表状态）
-  packCloseModal('packDetailModal')
-  storeView.value = 'plugins'
-  updateStoreViewUrl('plugins')
-  // 1) 当前插件列表已含该条目 → 直接打开详情弹窗
-  if (currentItems.value.some(p => p.entry === entry)) {
-    showDetail(entry)
-    return
-  }
-  // 2) 否则批量查询一次（POST /plugins/entries），命中则补入列表并打开详情
-  try {
-    const resp = await fetch('/plugins/entries', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entries: [entry] }),
-    })
-    if (resp.ok) {
-      const data = await resp.json()
-      const item = (data.items || []).find((p: any) => p.entry === entry)
-      if (item) {
-        if (!currentItems.value.some(p => p.entry === entry)) {
-          currentItems.value.unshift(item)
-        }
-        showDetail(entry)
-        return
-      }
-    }
-  } catch (e: any) {
-    // 网络失败走回退路径
-    console.error(t('store.log.jump_failed'), e)
-  }
-  // 3) 未命中 → 回退：切到插件商店并把 entry 作为搜索词，提示找不到
-  currentSearch.value = entry
-  currentPage.value = 1
-  fetchPage()
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-  alert(t('store.jump_failed', { entry }))
 }
 
 // ── Packs: delete ──
@@ -1980,24 +1406,20 @@ function onPackCommentCountChange(entry: string, count: number) {
 // ── Packs: window helpers ──
 function packRegisterWindowHelpers() {
   const w = window as any
-  w.__packSetPage = (p: number) => packSetPage(p)
   w.__packShowDetail = (entry: string) => packShowDetail(entry)
   w.__packDelete = (entry: string) => {
     const p = packItems.value.find(x => x.entry === entry)
     packDeleteEntry(entry, p ? p.name : entry)
   }
   w.__packCover = (entry: string) => packUploadCover(entry)
-  w.__packJumpToPlugin = (entry: string) => packJumpToPlugin(entry)
   w.__packShowComments = (entry: string) => packShowComments(entry)
 }
 
 function packUnregisterWindowHelpers() {
   const w = window as any
-  delete w.__packSetPage
   delete w.__packShowDetail
   delete w.__packDelete
   delete w.__packCover
-  delete w.__packJumpToPlugin
   delete w.__packShowComments
 }
 
@@ -2170,10 +1592,11 @@ watch(
       </div>
 
       <!-- pack grid -->
-      <div class="plugin-grid" id="packGrid" ref="packGridRef"></div>
+      <div class="plugin-grid" id="packGrid" ref="packGridRef" tabindex="0" :aria-label="t('store.tab.packs')"></div>
 
       <!-- pack pagination -->
-      <div class="pagination" id="packPagination" ref="packPaginationRef"></div>
+      <FixedPagination :page="packPage" :total-pages="packTotalPages" :label="t('store.pack_pagination')"
+        @update:page="packSetPage" />
     </div>
     <!-- /.packs-panel -->
 
@@ -2242,126 +1665,50 @@ watch(
       <p class="upload-hint" v-html="t('store.help.pkg')"></p>
     </section>
 
-    <!-- ── Filter & Sort ── -->
-    <div class="filter-section" v-show="storeView === 'plugins'">
-      <div class="search-sort-row">
-        <input
-          type="search"
-          id="searchBox"
-          ref="searchBoxRef"
-          :placeholder="t('store.search_placeholder')"
-          :aria-label="t('store.search_placeholder')"
-          v-model="currentSearch"
-          @input="onSearch()"
-          autocomplete="off"
-        />
-        <div class="sort-btns">
-          <button
-            class="btn-sort"
-            :class="{ active: currentSort === 'hot' }"
-            id="sort-hot"
-            @click="setSort('hot')"
-          >
-            {{ t('store.sort.hot') }}
-          </button>
-          <button
-            class="btn-sort"
-            :class="{ active: currentSort === 'downloads' }"
-            id="sort-downloads"
-            @click="setSort('downloads')"
-          >
-            {{ t('store.sort.downloads') }}
-          </button>
-          <button
-            class="btn-sort"
-            :class="{ active: currentSort === 'newest' }"
-            id="sort-newest"
-            @click="setSort('newest')"
-          >
-            {{ t('store.sort.newest') }}
-          </button>
-        </div>
-        <router-link class="rank-link" to="/plugins/rank">
-          {{ t('rank.store_link') }} <span aria-hidden="true">↗</span>
-        </router-link>
-      </div>
-      <div class="branch-chips">
-        <button
-          type="button"
-          class="chip"
-          :class="{ active: currentBranch === 'master' }"
-          @click="setBranch('master')"
-        >{{ t('store.branch.master') }}</button>
-        <button
-          type="button"
-          class="chip"
-          :class="{ active: currentBranch === 'dev' }"
-          @click="setBranch('dev')"
-        >{{ t('store.branch.dev') }}</button>
-        <button
-          type="button"
-          class="chip chip-deprecated"
-          :class="{ active: onlyDeprecated }"
-          @click="toggleDeprecatedFilter()"
-        >⛔ {{ t('store.filter.deprecated') }}</button>
-      </div>
-      <div class="category-chips" id="categoryChips">
-        <button
-          v-for="c in CATEGORIES"
-          :key="c.slug"
-          class="chip"
-          :class="[
-            c.slug ? `chip-${c.slug}` : '',
-            { active: currentCategory === c.slug }
-          ]"
-          :data-cat="c.slug"
-          @click="setCategory(c.slug)"
-        >
-          {{ c.icon }} {{ c.name }}
-        </button>
-      </div>
+    <PluginCatalog v-show="storeView === 'plugins'" ref="catalog" v-model:selected="selectedPluginEntries"
+      :selectable="auth.isAdmin" @need-login="showUserModal = true" @delete="openDelete($event.entry)">
+      <template #tools>
+        <router-link class="rank-link" to="/plugins/rank">{{ t('rank.store_link') }} <span aria-hidden="true">↗</span></router-link>
+      </template>
+      <template #filters>
       <details class="install-help">
         <summary>{{ t('store.install_help') }}</summary>
         <p class="upload-hint" v-html="t('store.help.install')"></p>
         <p class="upload-hint" v-html="t('store.help.recommend')"></p>
       </details>
-    </div>
+      </template>
+      <template v-if="auth.isAdmin" #manage>
+            <div class="admin-batch-bar" v-if="auth.isAdmin">
+          <div class="admin-batch-info">
+            ⛔ {{ t('store.admin.batch_title') }}
+            <strong>{{ t('store.admin.batch_selected', { count: selectedPluginEntries.size }) }}</strong>
+          </div>
+          <div class="admin-batch-actions">
+            <button class="btn-sm" @click="selectAllCurrentPage()">{{ t('store.admin.select_all') }}</button>
+            <button class="btn-sm" :disabled="!selectedPluginEntries.size" @click="clearPluginSelection()">{{ t('store.admin.clear_selection') }}</button>
+            <input
+              type="text"
+              class="admin-batch-reason"
+              v-model="batchDeprecateReason"
+              maxlength="500"
+              :placeholder="t('store.admin.deprecate_reason')"
+            />
+            <button
+              class="btn-sm btn-danger-sm"
+              :disabled="!selectedPluginEntries.size || batchDeprecateBusy"
+              @click="batchSetDeprecation(true)"
+            >⛔ {{ t('store.admin.batch_deprecate') }}</button>
+            <button
+              class="btn-sm"
+              :disabled="!selectedPluginEntries.size || batchDeprecateBusy"
+              @click="batchSetDeprecation(false)"
+            >✅ {{ t('store.admin.batch_undeprecate') }}</button>
+          </div>
+          <div class="admin-batch-status" v-if="batchDeprecateStatus">{{ batchDeprecateStatus }}</div>
+        </div>
 
-    <!-- ── Admin batch deprecation ── -->
-    <div class="admin-batch-bar" v-if="auth.isAdmin && storeView === 'plugins'">
-      <div class="admin-batch-info">
-        ⛔ {{ t('store.admin.batch_title') }}
-        <strong>{{ t('store.admin.batch_selected', { count: selectedPluginEntries.size }) }}</strong>
-      </div>
-      <div class="admin-batch-actions">
-        <button class="btn-sm" @click="selectAllCurrentPage()">{{ t('store.admin.select_all') }}</button>
-        <button class="btn-sm" :disabled="!selectedPluginEntries.size" @click="clearPluginSelection()">{{ t('store.admin.clear_selection') }}</button>
-        <input
-          type="text"
-          class="admin-batch-reason"
-          v-model="batchDeprecateReason"
-          maxlength="500"
-          :placeholder="t('store.admin.deprecate_reason')"
-        />
-        <button
-          class="btn-sm btn-danger-sm"
-          :disabled="!selectedPluginEntries.size || batchDeprecateBusy"
-          @click="batchSetDeprecation(true)"
-        >⛔ {{ t('store.admin.batch_deprecate') }}</button>
-        <button
-          class="btn-sm"
-          :disabled="!selectedPluginEntries.size || batchDeprecateBusy"
-          @click="batchSetDeprecation(false)"
-        >✅ {{ t('store.admin.batch_undeprecate') }}</button>
-      </div>
-      <div class="admin-batch-status" v-if="batchDeprecateStatus">{{ batchDeprecateStatus }}</div>
-    </div>
-
-    <!-- ── Plugin grid ── -->
-    <div class="plugin-grid" id="pluginGrid" ref="pluginGridRef" v-show="storeView === 'plugins'"></div>
-
-    <!-- ── Pagination ── -->
-    <div class="pagination" id="pagination" ref="paginationRef" v-show="storeView === 'plugins'"></div>
+      </template>
+    </PluginCatalog>
 
     <!-- ══ MODALS ══ -->
 
@@ -2773,34 +2120,6 @@ watch(
       </div>
     </div>
 
-    <!-- Detail (README) modal -->
-    <div
-      class="modal-backdrop"
-      :class="{ show: showDetailModal }"
-      id="detailModal"
-      @click="onBackdropClick($event, 'detailModal')"
-    >
-      <div class="modal large">
-        <div class="modal-header">
-          <h3 id="detailTitle">{{ detailTitle }}</h3>
-          <button class="modal-close" @click="closeModal('detailModal')">×</button>
-        </div>
-        <div id="detailPluginInfo" class="readme-plugin-info" v-html="detailPluginInfoHtml"></div>
-        <div class="modal-body" id="detailContent" v-html="detailContentHtml"></div>
-      </div>
-    </div>
-
-    <!-- Comments modal (plugin) -->
-    <PluginCommentsModal
-      v-model="showCommentsModal"
-      :entry="_commentEntry || ''"
-      :plugin-name="commentPluginName"
-      :plugin-author="_commentAuthor"
-      @close="showCommentsModal = false"
-      @count-change="onCommentCountChange"
-      @need-login="toggleUser"
-    />
-
     <!-- Comments modal (pack) -->
     <PluginCommentsModal
       v-model="showPackCommentsModal"
@@ -2820,12 +2139,17 @@ watch(
 
 
 /* ── Top bar ───────────────────────────────────── */
-.page-wrap.plugin-store { max-width: 1500px; }
+body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
+#app:has(> .plugin-store) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+.page-wrap.plugin-store { width: min(100%, 1680px); max-width: none; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.plugin-store > .upload-box { overflow: auto; overscroll-behavior: contain; }
+.plugin-store > .upload-box { max-height: 35dvh; flex: 0 1 auto; }
+.plugin-store .top-bar-actions { flex-wrap: wrap; }
 :where(.plugin-store) .top-bar {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 24px 0 16px;
+  margin: 10px 0;
   flex-wrap: wrap;
 }
 :where(.plugin-store) .top-bar h1 {
@@ -2985,15 +2309,6 @@ watch(
 
 
 /* ── Category chips ────────────────────────────── */
-:where(.plugin-store) .filter-section {
-  margin-bottom: 14px;
-}
-:where(.plugin-store) .branch-chips {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-bottom: 8px;
-}
 :where(.plugin-store) .category-chips {
   display: flex;
   gap: 6px;
@@ -3146,7 +2461,6 @@ watch(
 :where(.plugin-store) .rank-link { font-size: .84rem; padding: 4px 2px; }
 :where(.plugin-store) .install-help { margin-top: 8px; color: var(--text-dim); font-size: .85rem; }
 :where(.plugin-store) .install-help summary { width: fit-content; cursor: pointer; }
-:where(.plugin-store) .filter-section > .search-sort-row { margin-bottom: 10px; }
 
 /* ── Plugin grid ───────────────────────────────── */
 :where(.plugin-store) .plugin-grid {
@@ -3170,44 +2484,6 @@ watch(
   content: "📭 ";
 }
 
-/* ── Plugin card ───────────────────────────────── */
-:where(.plugin-store) .plugin-card {
-  position: relative;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  transition:
-    transform 0.15s,
-    box-shadow 0.15s,
-    border-color 0.15s;
-}
-:where(.plugin-store) .plugin-card-selected {
-  border-color: var(--accent2);
-  box-shadow: 0 0 0 1px var(--accent2) inset;
-}
-:where(.plugin-store) .card-select {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 5;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px;
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.62);
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  cursor: pointer;
-}
-:where(.plugin-store) .card-select input {
-  width: 17px;
-  height: 17px;
-  accent-color: var(--accent2);
-  cursor: pointer;
-}
 :where(.plugin-store) .admin-batch-bar {
   display: flex;
   flex-wrap: wrap;
@@ -3244,389 +2520,6 @@ watch(
   font-size: 0.8rem;
   color: var(--text-dim);
 }
-:where(.plugin-store) .plugin-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
-  border-color: #4a4d57;
-}
-:where(.plugin-store) .plugin-card-deprecated {
-  border-color: #6e3b3b;
-  opacity: 0.86;
-}
-:where(.plugin-store) .card-deprecated-badge {
-  display: inline-block;
-  margin: 6px 0 2px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  color: #ffb4a8;
-  background: #3d1d1d;
-  border: 1px solid #7e4141;
-}
-:where(.plugin-store) .card-deprecated-badge .deprecated-reason-link {
-  margin-left: 8px;
-  color: #ffd0c8;
-  text-decoration: underline;
-}
-:where(.plugin-store) .card-deprecated-badge .deprecated-reason-link:hover {
-  color: #fff;
-}
-:where(.plugin-store) .card-cover {
-  width: 100%;
-  aspect-ratio: 16/9;
-  overflow: hidden;
-  background: #1a1b20;
-}
-:where(.plugin-store) .card-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-:where(.plugin-store) .card-cover-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-:where(.plugin-store) .cover-icon {
-  font-size: 2.5rem;
-  opacity: 0.35;
-}
-:where(.plugin-store) .cover-icon-gameplay {
-  color: #74c0fc;
-}
-:where(.plugin-store) .cover-icon-cosmetic {
-  color: #f783ac;
-}
-:where(.plugin-store) .cover-icon-display {
-  color: #b197fc;
-}
-:where(.plugin-store) .cover-icon-tower {
-  color: #ffa94d;
-}
-:where(.plugin-store) .cover-icon-hero {
-  color: #69db7c;
-}
-:where(.plugin-store) .cover-icon-enemy {
-  color: #ff8787;
-}
-:where(.plugin-store) .cover-icon-level {
-  color: #ffe066;
-}
-:where(.plugin-store) .cover-icon-upgrade {
-  color: #4dd4c6;
-}
-:where(.plugin-store) .cover-icon-generation {
-  color: #b8e986;
-}
-:where(.plugin-store) .cover-icon-spell {
-  color: #d0a9ff;
-}
-:where(.plugin-store) .card-body {
-  padding: 12px 14px 8px;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-:where(.plugin-store) .card-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-:where(.plugin-store) .card-category {
-  font-size: 0.72rem;
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-weight: 600;
-  background: #2a2b31;
-  color: #888;
-  border: 1px solid var(--border);
-}
-:where(.plugin-store) .cat-gameplay {
-  color: #74c0fc;
-  border-color: #2d4a6a;
-  background: #12243a;
-}
-:where(.plugin-store) .cat-cosmetic {
-  color: #f783ac;
-  border-color: #6a2a4a;
-  background: #3a1225;
-}
-:where(.plugin-store) .cat-display {
-  color: #b197fc;
-  border-color: #3d2a6a;
-  background: #1f1232;
-}
-:where(.plugin-store) .cat-tower {
-  color: #ffa94d;
-  border-color: #6a4a1a;
-  background: #3a2510;
-}
-:where(.plugin-store) .cat-hero {
-  color: #69db7c;
-  border-color: #1f5a2a;
-  background: #0e2a15;
-}
-:where(.plugin-store) .cat-enemy {
-  color: #ff8787;
-  border-color: #6a2a2a;
-  background: #3a1212;
-}
-:where(.plugin-store) .cat-level {
-  color: #ffe066;
-  border-color: #5a5010;
-  background: #2a2808;
-}
-:where(.plugin-store) .cat-upgrade {
-  color: #4dd4c6;
-  border-color: #1f5a55;
-  background: #0e2a28;
-}
-:where(.plugin-store) .cat-generation {
-  color: #b8e986;
-  border-color: #4a6a2a;
-  background: #1f2a12;
-}
-:where(.plugin-store) .cat-spell {
-  color: #d0a9ff;
-  border-color: #4a2a6a;
-  background: #231238;
-}
-:where(.plugin-store) .cat-other {
-  color: #868e96;
-  border-color: #3a3b42;
-  background: #1a1b20;
-}
-:where(.plugin-store) .btn-like {
-  background: none;
-  border: none;
-  cursor: pointer;
-  font-size: 0.85rem;
-  color: var(--text-dim);
-  padding: 2px 4px;
-  border-radius: 4px;
-  transition:
-    color 0.15s,
-    background 0.15s;
-  white-space: nowrap;
-}
-:where(.plugin-store) .btn-like:hover {
-  color: #ff6b6b;
-  background: #3a1212;
-}
-:where(.plugin-store) .btn-like.liked {
-  color: #ff6b6b;
-}
-:where(.plugin-store) .btn-like.favorited {
-  color: #ffd700;
-}
-:where(.plugin-store) .btn-like.favorited:hover {
-  color: #ffed4e;
-  background: #3a3612;
-}
-:where(.plugin-store) .card-title {
-  font-size: 0.98rem;
-  font-weight: 700;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-:where(.plugin-store) .card-author {
-  font-size: 0.8rem;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-:where(.plugin-store) .card-author a {
-  color: var(--accent2);
-  text-decoration: none;
-}
-:where(.plugin-store) .card-author a:hover {
-  text-decoration: underline;
-}
-:where(.plugin-store) .author-avatar-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  background: #1a1b20;
-  flex-shrink: 0;
-}
-:where(.plugin-store) .author-avatar-link img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-:where(.plugin-store) .card-version {
-  color: var(--text-dim);
-  font-size: 0.75rem;
-}
-:where(.plugin-store) .card-branch {
-  font-size: 0.68rem;
-  line-height: 1;
-  padding: 2px 6px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  text-transform: lowercase;
-}
-:where(.plugin-store) .card-branch-master {
-  color: #8fd3ff;
-  border-color: #2d6f8a;
-  background: #102a35;
-}
-:where(.plugin-store) .card-branch-dev {
-  color: #ffd58a;
-  border-color: #8a6a2d;
-  background: #352a10;
-}
-:where(.plugin-store) .card-release-version {
-  font-size: 0.68rem;
-  line-height: 1;
-  padding: 2px 6px;
-  border-radius: 4px;
-  color: #9fe4a6;
-  border: 1px solid #3f7a48;
-  background: #14301a;
-}
-:where(.plugin-store) .card-desc {
-  font-size: 0.8rem;
-  color: var(--text-dim);
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-:where(.plugin-store) .card-footer {
-  padding: 8px 14px 10px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: auto;
-}
-:where(.plugin-store) .card-stats {
-  display: flex;
-  gap: 10px;
-  font-size: 0.75rem;
-  color: var(--text-dim);
-  flex-wrap: wrap;
-}
-:where(.plugin-store) .card-actions {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-:where(.plugin-store) .btn-sm {
-  padding: 3px 9px;
-  font-size: 0.78rem;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-dim);
-  cursor: pointer;
-  font-family: inherit;
-  transition: all 0.15s;
-  text-decoration: none;
-  display: inline-block;
-}
-:where(.plugin-store) .btn-sm:hover {
-  background: #2a2b31;
-  color: var(--text);
-  text-decoration: none;
-}
-:where(.plugin-store) .btn-sm:disabled,
-:where(.plugin-store) .btn-sm[disabled] {
-  cursor: not-allowed;
-  opacity: 0.65;
-  color: #ffb4a8;
-  border-color: #7e4141;
-  background: #3d1d1d;
-}
-:where(.plugin-store) .btn-detail-sm {
-  border-color: #2d8ca8;
-  color: #63c9e8;
-  background: #0e2a35;
-}
-:where(.plugin-store) .btn-detail-sm:hover {
-  background: #1a4a5e;
-}
-:where(.plugin-store) .btn-comment-sm {
-  border-color: #3d5a3a;
-  color: #88c890;
-  background: #0e2018;
-}
-:where(.plugin-store) .btn-comment-sm:hover {
-  background: #1a3520;
-}
-:where(.plugin-store) .btn-download-sm {
-  border-color: #2d7a4a;
-  color: #69db7c;
-  background: #0e2a1a;
-}
-:where(.plugin-store) .btn-download-sm:hover {
-  background: #1a4a2e;
-}
-:where(.plugin-store) .btn-danger-sm {
-  border-color: #7f1d1d;
-  color: #f87171;
-  background: transparent;
-}
-:where(.plugin-store) .btn-danger-sm:hover {
-  background: #3d1010;
-}
-
-/* ── Pagination ────────────────────────────────── */
-:where(.plugin-store) .pagination {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 32px;
-  flex-wrap: wrap;
-}
-:where(.plugin-store) .page-btn {
-  min-width: 32px;
-  height: 32px;
-  padding: 0 10px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: 0.85rem;
-  transition: all 0.15s;
-  font-family: inherit;
-}
-:where(.plugin-store) .page-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-:where(.plugin-store) .page-btn.active {
-  background: var(--accent);
-  color: #000;
-  border-color: var(--accent);
-  font-weight: 700;
-}
-:where(.plugin-store) .page-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-:where(.plugin-store) .page-ellipsis {
-  color: var(--text-dim);
-  padding: 0 4px;
-  font-size: 0.85rem;
-}
-
 /* ── Modal backdrop ────────────────────────────── */
 :where(.plugin-store) .modal-backdrop {
   display: none;
@@ -3823,49 +2716,6 @@ watch(
 :where(.plugin-store) .readme-plugin-info strong {
   color: var(--text);
 }
-:where(.plugin-store) .detail-deprecated {
-  grid-column: 1 / -1;
-  border: 1px solid #7e4141;
-  background: #2a1717;
-  border-radius: 8px;
-  padding: 10px 12px;
-  margin-bottom: 6px;
-}
-:where(.plugin-store) .detail-deprecated-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #ffb4a8;
-  font-weight: 700;
-  margin-bottom: 4px;
-}
-:where(.plugin-store) .detail-deprecated-copy {
-  margin-left: auto;
-}
-:where(.plugin-store) .detail-deprecated-hint {
-  color: var(--text-dim);
-  margin-bottom: 8px;
-}
-:where(.plugin-store) .detail-deprecated-trace {
-  margin: 0;
-  padding: 10px;
-  max-height: 180px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  background: #15161a;
-  border: 1px solid #3a3c44;
-  border-radius: 6px;
-  color: #f0d0c8;
-  font-size: 0.78rem;
-  line-height: 1.45;
-}
-:where(.plugin-store) .detail-deprecated-empty {
-  color: var(--text-dim);
-  font-style: italic;
-}
-
-/* ── Responsive ────────────────────────────────── */
 @media (max-width: 640px) {
   :where(.plugin-store) .search-sort-row input[type="search"] { flex-basis: 100%; }
   :where(.plugin-store) .top-bar-actions .btn { white-space: normal; }
@@ -3918,10 +2768,24 @@ watch(
   font-weight: 700;
 }
 :where(.plugin-store) .packs-panel {
-  margin-bottom: 12px;
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+:where(.plugin-store) #packGrid {
+  align-content: start;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 4px 4px 12px;
 }
 :where(.plugin-store) .packs-toolbar {
-  margin: 4px 0 14px;
+  margin: 4px 0 10px;
+  max-height: 38dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 10px;

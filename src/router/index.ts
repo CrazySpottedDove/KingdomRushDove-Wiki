@@ -20,6 +20,11 @@ const router = createRouter({
       component: () => import('../views/PluginRank.vue'),
     },
     {
+      path: '/plugins/detail/:entry',
+      name: 'pluginDetail',
+      component: () => import('../views/PluginDetail.vue'),
+    },
+    {
       path: '/challenges',
       name: 'challenges',
       component: () => import('../views/ChallengesPage.vue'),

@@ -1,0 +1,264 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import LoginDialog from '../components/LoginDialog.vue'
+import PluginCommentsModal from '../components/PluginCommentsModal.vue'
+import PluginCover from '../components/PluginCover.vue'
+import PluginReactions from '../components/PluginReactions.vue'
+import { t } from '../i18n'
+import { useAuthStore, type UserAuth } from '../stores/auth'
+import { mdToHtml } from '../utils/markdown'
+import { downloadPluginUrl, getCategory, type Plugin } from '../utils/plugins'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+const entry = computed(() => String(route.params.entry))
+const branch = computed(() => route.query.branch === 'dev' ? 'dev' : 'master')
+const fromAuthor = computed(() => typeof route.query.from === 'string' ? route.query.from : undefined)
+const backTo = computed(() => {
+  const { from, comments, ...query } = route.query
+  return fromAuthor.value
+    ? { name: 'developer', params: { username: fromAuthor.value }, query }
+    : { name: 'plugins', query }
+})
+const plugin = ref<Plugin>()
+const loading = ref(true)
+const failed = ref(false)
+const readme = ref('')
+const readmeLoading = ref(false)
+const readmeFailed = ref(false)
+const showComments = ref(false)
+const commentsSection = ref<HTMLElement>()
+const showLogin = ref(false)
+const deleting = ref(false)
+const deleteError = ref('')
+const copyStatus = ref('')
+const category = computed(() => getCategory(plugin.value?.category || 'other'))
+
+async function load(signal?: AbortSignal) {
+  plugin.value = undefined
+  loading.value = true
+  failed.value = false
+  readme.value = ''
+  readmeFailed.value = false
+  readmeLoading.value = false
+  showComments.value = false
+  deleteError.value = ''
+  copyStatus.value = ''
+  try {
+    const resp = await fetch('/plugins/entries', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entries: [entry.value], branch: branch.value }),
+      signal,
+    })
+    if (!resp.ok) throw new Error(String(resp.status))
+    const data = await resp.json()
+    if (signal?.aborted) return
+    plugin.value = data.items[0]
+    if (plugin.value) {
+      readmeLoading.value = true
+      void loadReadme(plugin.value, signal)
+    }
+  } catch {
+    if (!signal?.aborted) failed.value = true
+  } finally {
+    if (!signal?.aborted) loading.value = false
+  }
+  if (!signal?.aborted && plugin.value && route.query.comments === '1') await openComments()
+}
+
+async function loadReadme(item: Plugin, signal?: AbortSignal) {
+  try {
+    const resp = await fetch(`/plugins/${encodeURIComponent(item.entry)}/readme?branch=${item.branch}`, { signal })
+    if (resp.status === 404) return
+    if (!resp.ok) throw new Error(String(resp.status))
+    const text = await resp.text()
+    if (!signal?.aborted && plugin.value?.entry === item.entry) readme.value = mdToHtml(text)
+  } catch {
+    if (!signal?.aborted) readmeFailed.value = true
+  } finally {
+    if (!signal?.aborted) readmeLoading.value = false
+  }
+}
+
+function reload() {
+  request?.abort()
+  request = new AbortController()
+  void load(request.signal)
+}
+let request: AbortController | undefined
+watch([entry, branch], (_, __, onCleanup) => {
+  reload()
+  onCleanup(() => request?.abort())
+}, { immediate: true })
+
+async function openComments() {
+  showComments.value = true
+  await nextTick()
+  commentsSection.value?.focus({ preventScroll: true })
+  commentsSection.value?.scrollIntoView({ block: 'start' })
+}
+
+async function copyReason() {
+  if (!plugin.value?.deprecated_reason) return
+  try {
+    await navigator.clipboard.writeText(plugin.value.deprecated_reason)
+    copyStatus.value = t('store.deprecated.copied')
+  } catch {
+    copyStatus.value = t('store.deprecated.copy_failed')
+  }
+}
+
+async function deletePlugin() {
+  const item = plugin.value
+  if (!item || deleting.value || !(auth.isAdmin || auth.userAuth?.username === item.by)) return
+  if (!confirm(`${t('store.delete.confirm_before')} “${item.name}” (${t(`store.branch.${item.branch}` as const)})${t('store.delete.confirm_after')}`)) return
+  deleting.value = true
+  deleteError.value = ''
+  try {
+    const resp = await fetch(`/plugins/${encodeURIComponent(item.entry)}?branches=${item.branch}`, {
+      method: 'DELETE',
+      headers: auth.isAdmin ? auth.adminHeaders() : auth.bearerHeaders(),
+    })
+    if (resp.status === 401) {
+      if (auth.isAdmin) auth.clearAdminToken()
+      else auth.clearUserAuth()
+      deleteError.value = t('comments.auth_expired')
+    } else if (!resp.ok) {
+      deleteError.value = await resp.text()
+    } else if (plugin.value === item) {
+      await router.replace(backTo.value)
+    }
+  } catch (error) {
+    deleteError.value = t('common.network_error_detail', { error: String(error) })
+  } finally {
+    deleting.value = false
+  }
+}
+
+async function onAuthenticated(user: UserAuth) {
+  await auth.loadUserReactionState(user.token)
+}
+onMounted(() => auth.restoreSession())
+</script>
+
+<template>
+  <main class="plugin-detail-page">
+    <RouterLink class="detail-back" :to="backTo">← {{ t(fromAuthor ? 'store.detail.back_author' : 'dev.back_to_store') }}</RouterLink>
+    <p v-if="loading" role="status">{{ t('common.loading') }}</p>
+    <p v-else-if="failed" role="alert">
+      {{ t('common.load_failed') }} <button type="button" class="btn" @click="reload">{{ t('common.retry') }}</button>
+    </p>
+    <p v-else-if="!plugin" role="status">{{ t('store.detail.not_found') }}</p>
+
+    <template v-else>
+      <section class="detail-overview" :aria-label="t('dev.plugin_detail')">
+        <PluginCover :key="plugin.entry" :plugin="plugin" full />
+        <div class="detail-summary">
+          <div class="detail-tags">
+            <span :class="['card-category', 'cat-' + plugin.category]">{{ category.icon }} {{ category.name }}</span>
+            <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ t(`store.branch.${plugin.branch}` as const) }}</span>
+          </div>
+          <h1>{{ plugin.name }}</h1>
+          <RouterLink :to="{ name: 'developer', params: { username: plugin.by } }" class="detail-author">
+            <img :src="'/api/users/' + encodeURIComponent(plugin.by) + '/avatar'" alt=""
+              @error="($event.target as HTMLImageElement).hidden = true" />
+            {{ plugin.by }}
+          </RouterLink>
+          <p v-if="plugin.desc" class="detail-description">{{ plugin.desc }}</p>
+          <dl class="detail-facts">
+            <div><dt>{{ t('dev.field.version') }}</dt><dd>{{ plugin.version }}</dd></div>
+            <div v-if="plugin.branch === 'dev' && plugin.release_version">
+              <dt>{{ t('store.field.release_version') }}</dt><dd>{{ plugin.release_version }}</dd>
+            </div>
+            <div><dt>{{ t('dev.field.downloads') }}</dt><dd>{{ plugin.downloads }}</dd></div>
+            <div><dt>{{ t('dev.field.published') }}</dt><dd>{{ plugin.published_at?.slice(0, 10) || '—' }}</dd></div>
+          </dl>
+          <div class="detail-actions">
+            <button type="button" class="btn" aria-controls="detail-comments-body" :aria-expanded="showComments" @click="openComments">
+              💬 {{ t('common.comments') }} {{ plugin.comment_count || 0 }}
+            </button>
+            <a v-if="!plugin.deprecated" class="btn btn-primary" :href="downloadPluginUrl(plugin)">⬇ {{ t('common.download') }}</a>
+            <button v-else type="button" class="btn" disabled>⛔ {{ t('store.deprecated.label') }}</button>
+            <PluginReactions :plugin="plugin" labeled @need-login="showLogin = true" @like-count="plugin.like_count = $event" />
+            <button v-if="auth.isAdmin || auth.userAuth?.username === plugin.by" type="button"
+              class="btn btn-danger" :disabled="deleting" @click="deletePlugin">{{ t('common.delete') }}</button>
+          </div>
+          <p v-if="deleteError" class="detail-error" role="alert">{{ deleteError }}</p>
+        </div>
+      </section>
+
+      <section v-if="plugin.deprecated" class="detail-deprecated">
+        <h2>⛔ {{ t('store.deprecated.label') }}</h2>
+        <p>{{ t('store.deprecated.reason') }}</p>
+        <template v-if="plugin.deprecated_reason">
+          <pre>{{ plugin.deprecated_reason }}</pre>
+          <button type="button" class="btn" @click="copyReason">{{ t('store.deprecated.copy') }}</button>
+          <span class="copy-status" role="status">{{ copyStatus }}</span>
+        </template>
+        <p v-else>{{ t('store.deprecated.no_reason') }}</p>
+      </section>
+
+      <section v-if="readmeLoading || readmeFailed || readme || !plugin.desc" class="detail-readme">
+        <p v-if="readmeLoading" role="status">{{ t('common.loading') }}</p>
+        <p v-else-if="readmeFailed" role="alert">{{ t('common.load_failed') }}</p>
+        <div v-else-if="readme" class="readme-content" v-html="readme"></div>
+        <p v-else>{{ t('dev.no_plugin_desc') }}</p>
+      </section>
+
+      <section ref="commentsSection" class="detail-comments" tabindex="-1" aria-labelledby="detail-comments-title">
+        <div class="detail-comments-heading">
+          <h2 id="detail-comments-title">💬 {{ t('common.comments') }} ({{ plugin.comment_count || 0 }})</h2>
+          <button type="button" class="btn" :aria-expanded="showComments" aria-controls="detail-comments-body"
+            @click="showComments ? (showComments = false) : openComments()">
+            {{ t(showComments ? 'store.comments.collapse' : 'store.comments.expand') }}
+          </button>
+        </div>
+        <div id="detail-comments-body">
+          <PluginCommentsModal :key="plugin.entry" v-model="showComments" inline :entry="plugin.entry"
+            :plugin-name="plugin.name" :plugin-author="plugin.by"
+            @count-change="(_, count) => { if (plugin) plugin.comment_count = count }" @need-login="showLogin = true" />
+        </div>
+      </section>
+    </template>
+
+    <LoginDialog :open="showLogin" @close="showLogin = false" @authenticated="onAuthenticated" />
+  </main>
+</template>
+
+<style scoped>
+.plugin-detail-page { width: min(100%, 1120px); margin: auto; overflow-wrap: anywhere; }
+.detail-back { display: inline-block; margin: 16px 0; }
+.detail-overview { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(16px, 3vw, 34px); border-bottom: 1px solid var(--border); padding-bottom: 20px; }
+.detail-overview :deep(.card-cover) { border: 1px solid var(--border); border-radius: 10px; align-self: start; }
+.detail-overview :deep(.card-cover img) { object-fit: contain; }
+.detail-summary h1 { font-size: clamp(1.45rem, 4vw, 2.25rem); line-height: 1.2; margin: 8px 0; color: #fff; }
+.detail-tags, .detail-actions, .detail-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.detail-author { color: var(--accent2); display: inline-flex; align-items: center; gap: 7px; }
+.detail-author img[hidden] { display: none; }
+.detail-author img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--surface); }
+.detail-description { margin: 8px 0; white-space: pre-wrap; }
+.detail-facts { gap: 8px 22px; margin: 12px 0; }
+.detail-facts dt { font-size: .8rem; color: var(--text-dim); }
+.detail-facts dd { font-weight: 600; margin: 0; }
+.detail-actions :deep(.liked) { color: var(--danger); }
+.detail-actions :deep(.favorited) { color: #ffd700; }
+.detail-error { color: var(--danger); }
+.detail-deprecated, .detail-readme, .detail-comments { margin-top: 16px; padding: clamp(10px, 2vw, 20px); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.detail-deprecated { border-color: #7e4141; }
+.detail-deprecated h2 { color: #ffb4a8; }
+.detail-deprecated pre { max-height: 45vh; }
+.copy-status { margin-inline-start: 8px; }
+.readme-content { max-width: 80ch; margin-inline: auto; }
+.readme-content :deep(img) { max-width: 100%; height: auto; }
+.readme-content :deep(table) { display: block; overflow: auto; }
+.detail-comments { scroll-margin-top: 64px; }
+.detail-comments-heading { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.detail-comments-heading h2 { margin: 0; font-size: 1.15rem; }
+@media (max-width: 700px) {
+  .detail-overview { grid-template-columns: minmax(0, 1fr); }
+  .detail-overview :deep(.card-cover) { max-height: 38dvh; }
+}
+</style>

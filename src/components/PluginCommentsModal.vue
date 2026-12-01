@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { escHtml, mdToHtml } from '../utils/markdown'
 import { t } from '../i18n'
@@ -10,6 +10,7 @@ const props = withDefaults(defineProps<{
   pluginName?: string
   pluginAuthor?: string
   kind?: 'plugin' | 'pack'
+  inline?: boolean
 }>(), {
   pluginName: '',
   pluginAuthor: '',
@@ -28,6 +29,7 @@ const loading = ref(false)
 const listHtml = ref('')
 const formHtml = ref('')
 const comments = ref<any[]>([])
+let request: AbortController | undefined
 
 // 插件评论走 /plugins，整合包评论走 /packs（图片上传/访问仍是通用 /plugins/comments/*）
 const isPack = computed(() => props.kind === 'pack')
@@ -134,27 +136,43 @@ function renderPanel() {
 }
 
 async function load() {
-  if (!props.modelValue || !props.entry) return
+  if ((!props.modelValue && !props.inline) || !props.entry) return
+  request?.abort()
+  const pending = new AbortController()
+  request = pending
+  const entry = props.entry
   loading.value = true
   listHtml.value = '<div style="text-align:center;padding:20px;color:var(--text-dim)">' + t('common.loading') + '</div>'
   formHtml.value = ''
   try {
-    const resp = await fetch(base.value + '/' + encodeURIComponent(props.entry) + '/comments')
+    const resp = await fetch(base.value + '/' + encodeURIComponent(entry) + '/comments', { signal: pending.signal })
+    if (pending.signal.aborted) return
     if (resp.ok) {
-      comments.value = await resp.json()
+      const data = await resp.json()
+      if (pending.signal.aborted) return
+      comments.value = data
       renderPanel()
+      if (props.inline) {
+        const count = comments.value.reduce((total, comment) => total + 1 + (comment.replies?.length || 0), 0)
+        emit('count-change', entry, count)
+      }
     } else {
       listHtml.value = '<div style="text-align:center;padding:30px;color:var(--danger)">' + t('common.load_failed') + '</div>'
     }
   } catch {
+    if (pending.signal.aborted) return
     listHtml.value = '<div style="text-align:center;padding:30px;color:var(--danger)">' + t('common.network_error') + '</div>'
   } finally {
-    loading.value = false
+    if (request === pending) loading.value = false
   }
 }
 
-watch(() => [props.modelValue, props.entry] as const, ([show]) => {
-  if (show) load()
+watch(() => [props.modelValue, props.entry] as const, ([show, entry], previous) => {
+  if (show && (!props.inline || !formHtml.value || entry !== previous?.[1])) load()
+}, { immediate: true })
+
+watch(() => auth.userAuth?.token, () => {
+  if (props.inline && formHtml.value) renderPanel()
 })
 
 function openReply(entry: string, parentId: number) {
@@ -203,7 +221,7 @@ async function postComment(entry: string) {
     if (resp.ok) {
       if (statusEl) statusEl.textContent = ''
       await load()
-      emit('count-change', entry, comments.value.length)
+      if (!props.inline) emit('count-change', entry, comments.value.length)
     } else if (resp.status === 401) {
       auth.clearUserAuth()
       if (statusEl) statusEl.textContent = t('comments.login_expired')
@@ -232,7 +250,7 @@ async function submitReply(entry: string, parentId: number) {
     if (resp.ok) {
       closeReply(parentId)
       await load()
-      emit('count-change', entry, comments.value.length)
+      if (!props.inline) emit('count-change', entry, comments.value.length)
     } else if (resp.status === 401) {
       auth.clearUserAuth()
       alert(t('comments.login_expired_plain'))
@@ -254,7 +272,7 @@ async function deleteCmt(entry: string, id: number) {
     })
     if (resp.ok) {
       await load()
-      emit('count-change', entry, comments.value.length)
+      if (!props.inline) emit('count-change', entry, comments.value.length)
     } else if (resp.status === 401) {
       if (auth.adminToken) auth.clearAdminToken()
       else auth.clearUserAuth()
@@ -330,18 +348,26 @@ function bindImageUpload(ta: HTMLTextAreaElement, getVal: () => string, setVal: 
 ;(window as any)[winFn('deleteCmt')] = (entry: string, id: number) => deleteCmt(entry, id)
 ;(window as any)[winFn('toggleResolve')] = (entry: string, id: number, resolved: boolean) => toggleResolve(entry, id, resolved)
 
+onUnmounted(() => {
+  request?.abort()
+  for (const name of ['commentsNeedLogin', 'postComment', 'submitReply', 'openReply', 'closeReply', 'deleteCmt', 'toggleResolve']) {
+    delete (window as any)[winFn(name)]
+  }
+})
+
 defineExpose({ reload: load })
 </script>
 
 <template>
-  <Teleport to="body">
-    <div v-if="modelValue" class="modal-backdrop" :class="{ show: modelValue }" @click.self="close">
-      <div class="modal wide" style="max-width:720px">
-        <div class="modal-header">
+  <Teleport to="body" :disabled="inline">
+    <div v-if="inline || modelValue" v-show="modelValue" :class="inline ? 'inline-comments' : 'modal-backdrop show'"
+      @click.self="!inline && close()">
+      <div :class="inline ? 'inline-comments-content' : 'modal wide'">
+        <div v-if="!inline" class="modal-header">
           <h3>{{ t('comments.title', { name: pluginName || entry }) }}</h3>
           <button class="modal-close" @click="close">×</button>
         </div>
-        <div class="comments-scroll" style="max-height:50vh;overflow-y:auto;padding:4px 2px" v-html="listHtml"></div>
+        <div class="comments-scroll" tabindex="0" :aria-busy="loading" :aria-label="t('common.comments')" v-html="listHtml"></div>
         <div id="commentFormArea" style="margin-top:12px" v-html="formHtml"></div>
       </div>
     </div>
@@ -349,6 +375,16 @@ defineExpose({ reload: load })
 </template>
 
 <style>
+.comments-scroll { max-height: 50vh; overflow-y: auto; padding: 4px 2px; }
+.inline-comments-content {
+  display: flex;
+  flex-direction: column;
+  height: min(68dvh, 760px);
+  overflow: auto;
+  padding-top: 6px;
+}
+.inline-comments .comments-scroll { flex: 1 0 5rem; max-height: none; overscroll-behavior: contain; }
+.inline-comments #commentFormArea { flex: none; }
 .modal-backdrop {
   display: flex;
   position: fixed;

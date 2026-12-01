@@ -2,6 +2,7 @@
 import { ref, computed, nextTick, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n'
+import FixedPagination from '../components/FixedPagination.vue'
 
 interface Commit {
   hash: string
@@ -25,8 +26,6 @@ const historyQuery = computed(() => ({
 }))
 const showDiff = computed(() => route.name === 'historyDiff')
 const PER_PAGE = 30
-const VISIBLE_PAGES = 7
-const COMPACT_PAGES = 3
 const list = ref<Commit[]>([])
 const totalPages = ref(1)
 const loading = ref(true)
@@ -35,16 +34,6 @@ const listRegion = ref<HTMLElement | null>(null)
 const commitMessage = computed(() => list.value.find((commit) => commit.hash === route.params.hash)?.message)
 let pendingLoad: AbortController | undefined
 let listScrollTop = 0
-
-function pageWindowStart(size: number) {
-  return Math.max(1, Math.min(page.value - Math.floor(size / 2), totalPages.value - size + 1))
-}
-
-const compactStart = computed(() => pageWindowStart(COMPACT_PAGES))
-const pageButtons = computed(() => {
-  const start = pageWindowStart(VISIBLE_PAGES)
-  return Array.from({ length: Math.min(totalPages.value, VISIBLE_PAGES) }, (_, i) => start + i)
-})
 
 async function load() {
   pendingLoad?.abort()
@@ -87,14 +76,6 @@ function goTo(n: number) {
 function switchBranch(next: Branch) {
   if (next === branch.value) return
   router.replace({ name: 'history', query: { branch: next === 'dev' ? next : undefined } })
-}
-
-function jumpTo(event: Event) {
-  const input = event.target as HTMLInputElement
-  goTo(input.valueAsNumber)
-  if (input.valueAsNumber < 1 || input.valueAsNumber > totalPages.value || !Number.isInteger(input.valueAsNumber)) {
-    input.value = String(page.value)
-  }
 }
 
 watch([branch, page], ([next], [previous]) => {
@@ -149,22 +130,7 @@ onUnmounted(() => pendingLoad?.abort())
       </ul>
     </section>
 
-    <nav class="pagination" :aria-label="t('history.pagination')">
-      <button class="btn" :disabled="page <= 1" @click="goTo(page - 1)">‹ {{ t('common.prev') }}</button>
-      <div class="page-nums">
-        <button v-for="p in pageButtons" :key="p" class="btn"
-          :class="{ 'wide-only': p < compactStart || p >= compactStart + COMPACT_PAGES }"
-          :aria-current="p === page ? 'page' : undefined" :aria-label="t('common.page', { page: p })"
-          @click="goTo(p)">{{ p }}</button>
-      </div>
-      <button class="btn" :disabled="page >= totalPages" @click="goTo(page + 1)">{{ t('common.next') }} ›</button>
-      <div class="jump-wrap">
-        <span class="page-info" aria-live="polite">{{ page }} / {{ totalPages }}</span>
-        <label for="jump-input">{{ t('common.jump_to') }}</label>
-        <input id="jump-input" type="number" min="1" :max="totalPages" :value="page"
-          @change="jumpTo" @keydown.enter.prevent="($event.target as HTMLInputElement).blur()" />
-      </div>
-    </nav>
+    <FixedPagination :page="page" :total-pages="totalPages" :label="t('history.pagination')" @update:page="goTo" />
 
   </main>
   <RouterView :message="commitMessage" />
@@ -196,8 +162,7 @@ onUnmounted(() => pendingLoad?.abort())
 }
 .history-heading h1 { font-size: clamp(1.25rem, 3vw, 1.9rem); margin: 0; }
 .branch-picker { display: flex; gap: 4px; }
-.branch-picker .btn[aria-pressed="true"],
-.page-nums .btn[aria-current="page"] { border-color: var(--accent); background: #1c3150; color: var(--accent); }
+.branch-picker .btn[aria-pressed="true"] { border-color: var(--accent); background: #1c3150; color: var(--accent); }
 
 .history-list { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 8px; }
 .commit-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
@@ -243,24 +208,6 @@ onUnmounted(() => pendingLoad?.abort())
   .commit { min-height: 84px; height: 100%; align-content: center; padding: 12px 16px; }
 }
 
-.pagination {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  padding: 8px 4px max(8px, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--border);
-}
-.page-nums, .jump-wrap { display: flex; align-items: center; gap: 6px; }
-.page-nums .btn { min-width: 36px; padding-inline: 6px; }
-.page-info { color: var(--text-dim); }
-.jump-wrap { font-size: .85rem; }
-#jump-input { width: 64px; text-align: center; padding-inline: 4px; }
-@media (max-width: 760px) {
-  .page-nums .wide-only { display: none; }
-  .pagination .btn { padding-inline: 8px; }
-}
 @media (prefers-reduced-motion: reduce) {
   .commit, .commit:hover, .diff-label span, .commit:hover .diff-label span { transition: none; transform: none; }
 }

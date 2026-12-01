@@ -389,7 +389,7 @@ defineExpose({ reload: load })
   display: flex;
   position: fixed;
   inset: 0;
-  background: rgba(0,0,0,0.68);
+  background: var(--overlay);
   z-index: 100;
   align-items: center;
   justify-content: center;
@@ -402,7 +402,7 @@ defineExpose({ reload: load })
   padding: 24px 28px;
   max-width: 720px;
   width: 100%;
-  box-shadow: 0 12px 40px rgba(0,0,0,0.6);
+  box-shadow: 0 12px 40px var(--shadow-color);
   position: relative;
 }
 .modal-header {
@@ -414,7 +414,7 @@ defineExpose({ reload: load })
 .modal-header h3 {
   margin: 0;
   font-size: 1.05rem;
-  color: #fff;
+  color: var(--text-strong);
 }
 .modal-close {
   background: none;
@@ -427,7 +427,7 @@ defineExpose({ reload: load })
   flex-shrink: 0;
 }
 .modal-close:hover {
-  color: #fff;
+  color: var(--text-strong);
 }
 /* ── Comments ──────────────────────────────────── */
 .comments-scroll {
@@ -517,18 +517,18 @@ defineExpose({ reload: load })
 }
 .tag-general {
   background: var(--surface-hover);
-  color: #888;
-  border: 1px solid #3a3b42;
+  color: var(--text-dim);
+  border: 1px solid var(--border);
 }
 .tag-bug {
-  background: #3d1010;
-  color: #f87171;
-  border: 1px solid #7f1d1d;
+  background: var(--danger-tint);
+  color: var(--danger);
+  border: 1px solid var(--danger);
 }
 .tag-suggestion {
-  background: #0d2a4a;
-  color: #60a5fa;
-  border: 1px solid #1d4ed8;
+  background: color-mix(in srgb, #4dabf7 16%, var(--field-deep));
+  color: color-mix(in srgb, #4dabf7 70%, var(--text-strong));
+  border: 1px solid color-mix(in srgb, #4dabf7 55%, var(--border));
 }
 .resolved-badge {
   display: inline-block;
@@ -536,9 +536,9 @@ defineExpose({ reload: load })
   border-radius: 10px;
   font-size: 0.72rem;
   font-weight: 600;
-  background: #0f3020;
-  color: #4ade80;
-  border: 1px solid #166534;
+  background: var(--success-tint);
+  color: var(--accent2);
+  border: 1px solid var(--accent2);
 }
 .btn-cmt-sm {
   padding: 2px 7px;
@@ -556,18 +556,18 @@ defineExpose({ reload: load })
   color: var(--text);
 }
 .btn-cmt-danger {
-  border-color: #7f1d1d;
-  color: #f87171;
+  border-color: var(--danger);
+  color: var(--danger);
 }
 .btn-cmt-danger:hover {
-  background: #3d1010;
+  background: var(--danger-tint);
 }
 .btn-cmt-resolve {
-  border-color: #166534;
-  color: #4ade80;
+  border-color: var(--accent2);
+  color: var(--accent2);
 }
 .btn-cmt-resolve:hover {
-  background: #0f3020;
+  background: var(--success-tint);
 }
 .reply-form {
   margin: 6px 0 4px 24px;
@@ -597,7 +597,7 @@ defineExpose({ reload: load })
 .reply-form textarea.dragover,
 .comment-form textarea.dragover {
   border-color: var(--accent2);
-  background: #12301e;
+  background: var(--success-tint);
 }
 .comment-form {
   margin-top: 12px;

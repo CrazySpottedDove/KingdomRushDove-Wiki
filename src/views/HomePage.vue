@@ -105,7 +105,7 @@ h2.sec {
 }
 .nav-card:hover { border-color: var(--accent); text-decoration: none; }
 .nav-card .icon { font-size: 1.1rem; }
-.nav-card .label { color: #fff; font-size: .88rem; font-weight: 600; }
+.nav-card .label { color: var(--text-strong); font-size: .88rem; font-weight: 600; }
 @media (max-width: 640px) {
   .nav-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   h2.sec { margin: 24px 0 12px; }
@@ -129,7 +129,7 @@ h2.sec {
 .donate-wrap img {
   width: min(240px, 100%);
   border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 16px var(--shadow-color);
 }
-.donate-wrap p { color: var(--muted, #aaa); font-size: 0.9rem; margin: 0; }
+.donate-wrap p { color: var(--text-dim); font-size: 0.9rem; margin: 0; }
 </style>

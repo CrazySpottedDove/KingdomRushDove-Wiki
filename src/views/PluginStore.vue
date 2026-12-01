@@ -1736,7 +1736,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   margin: 0;
   flex: 1 0 auto;
   font-size: clamp(1.25rem, 3vw, 1.6rem);
-  color: #fff;
+  color: var(--text-strong);
 }
 :where(.plugin-store) .top-bar-actions {
   display: flex;
@@ -1768,12 +1768,12 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   display: block;
 }
 :where(.plugin-store) .btn-admin.active {
-  background: #3d2a0a;
+  background: var(--warn-tint);
   border-color: var(--warn);
   color: var(--warn);
 }
 :where(.plugin-store) .btn-user.active {
-  background: #12301e;
+  background: var(--success-tint);
   border-color: var(--accent2);
   color: var(--accent2);
 }
@@ -1790,7 +1790,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 :where(.plugin-store) .upload-box h2 {
   margin: 0 0 12px;
   font-size: 1rem;
-  color: #fff;
+  color: var(--text-strong);
 }
 :where(.plugin-store) .drop-zone {
   border: 2px dashed var(--border);
@@ -1808,7 +1808,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 }
 :where(.plugin-store) .drop-zone.dragover {
   border-color: var(--accent);
-  background: #1a2a3a;
+  background: var(--accent-tint);
   color: var(--accent);
 }
 :where(.plugin-store) .drop-zone input[type="file"] {
@@ -1903,14 +1903,14 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 }
 :where(.plugin-store) .chip.active {
   background: var(--accent);
-  color: #000;
+  color: var(--on-accent);
   border-color: var(--accent);
   font-weight: 600;
 }
 :where(.plugin-store) .chip-deprecated.active {
-  background: #7e4141;
-  border-color: #ffb4a8;
-  color: #ffe3de;
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-danger);
 }
 :where(.plugin-store) .chip-gameplay {
   --chip-c: #74c0fc;
@@ -2038,7 +2038,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   display: none;
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.68);
+  background: var(--overlay);
   z-index: 100;
   align-items: center;
   justify-content: center;
@@ -2056,7 +2056,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   padding: 24px 28px;
   max-width: 420px;
   width: 100%;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 12px 40px var(--shadow-color);
   position: relative;
 }
 :where(.plugin-store) .modal.wide {
@@ -2091,7 +2091,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 :where(.plugin-store) .modal-header h3 {
   margin: 0;
   font-size: 1.05rem;
-  color: #fff;
+  color: var(--text-strong);
 }
 :where(.plugin-store) .modal-close {
   background: none;
@@ -2104,7 +2104,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   flex-shrink: 0;
 }
 :where(.plugin-store) .modal-close:hover {
-  color: #fff;
+  color: var(--text-strong);
 }
 :where(.plugin-store) .modal label {
   display: block;
@@ -2163,7 +2163,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   margin-bottom: 0.5em;
   border-bottom: 1px solid var(--border);
   padding-bottom: 0.3em;
-  color: #fff;
+  color: var(--text-strong);
 }
 :where(.plugin-store) .modal-body ul,
 :where(.plugin-store) .modal-body ol {
@@ -2213,7 +2213,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   font-weight: 600;
 }
 :where(.plugin-store) .modal-body tr:nth-child(even) td {
-  background: #1e1f24;
+  background: var(--surface-striped);
 }
 :where(.plugin-store) .readme-plugin-info {
   padding: 12px;
@@ -2267,7 +2267,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 }
 :where(.plugin-store) .view-switch-btn.active {
   background: var(--accent);
-  color: #000;
+  color: var(--on-accent);
   font-weight: 700;
 }
 :where(.plugin-store) .packs-notice {
@@ -2275,7 +2275,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  background: #12301e;
+  background: var(--success-tint);
   border: 1px solid var(--accent2);
   color: var(--accent2);
   border-radius: 8px;
@@ -2284,21 +2284,21 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 }
 :where(.plugin-store) .btn-pack-cover-sm {
   border-color: #a86a2f;
-  color: #ffa94d;
-  background: #2a1a08;
+  color: var(--warn);
+  background: var(--warn-tint);
 }
 :where(.plugin-store) .btn-pack-cover-sm:hover {
-  background: #3d2a10;
-  color: #ffc078;
+  background: color-mix(in srgb, var(--warn) 18%, var(--warn-tint));
+  color: var(--warn);
 }
 :where(.plugin-store) .btn-pack-edit-sm {
   border-color: #7c4dff;
-  color: #c4b5fd;
-  background: #221a3a;
+  color: color-mix(in srgb, #a78bfa 65%, var(--text-strong));
+  background: color-mix(in srgb, #7c4dff 16%, var(--field-deep));
 }
 :where(.plugin-store) .btn-pack-edit-sm:hover {
-  background: #2d2450;
-  color: #e9ddff;
+  background: color-mix(in srgb, #7c4dff 28%, var(--field-deep));
+  color: color-mix(in srgb, #c4b5fd 70%, var(--text-strong));
 }
 :where(.plugin-store) .pack-entry-readonly {
   background: var(--bg);
@@ -2344,7 +2344,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 :where(.plugin-store) .pack-members-title {
   font-size: 0.95rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--text-strong);
   margin-bottom: 8px;
 }
 :where(.plugin-store) .pack-table-wrap {
@@ -2373,10 +2373,10 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   color: var(--text);
 }
 :where(.plugin-store) .pack-member-table tr:nth-child(even) td {
-  background: #1e1f24;
+  background: var(--surface-striped);
 }
 :where(.plugin-store) .pack-member-name {
-  color: #fff;
+  color: var(--text-strong);
   font-weight: 600;
 }
 :where(.plugin-store) .pack-member-entry {
@@ -2388,9 +2388,9 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   display: inline-block;
   margin-left: 6px;
   font-size: 0.7rem;
-  color: #ff8787;
-  border: 1px solid #6a2a2a;
-  background: #3a1212;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  background: var(--danger-tint);
   padding: 0 6px;
   border-radius: 10px;
   vertical-align: middle;
@@ -2451,7 +2451,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   border-radius: 6px;
   padding: 4px 6px;
   padding-inline-end: max(6px, var(--scrollbar-overlay-inset));
-  background: #14161b;
+  background: var(--field-deep);
 }
 :where(.plugin-store) .pack-picker-item {
   display: flex;
@@ -2459,7 +2459,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   gap: 8px;
   padding: 5px 2px;
   cursor: pointer;
-  border-bottom: 1px solid rgba(55, 58, 64, 0.4);
+  border-bottom: 1px solid var(--border);
   font-size: 0.85rem;
 }
 :where(.plugin-store) .pack-picker-item:last-child {
@@ -2541,9 +2541,9 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: #221a3a;
+  background: color-mix(in srgb, #7c4dff 16%, var(--field-deep));
   border: 1px solid #7c4dff;
-  color: #c4b5fd;
+  color: color-mix(in srgb, #a78bfa 65%, var(--text-strong));
   border-radius: 12px;
   padding: 1px 6px 1px 10px;
   font-size: 0.78rem;
@@ -2552,7 +2552,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 :where(.plugin-store) .pack-selected-remove {
   border: none;
   background: none;
-  color: #c4b5fd;
+  color: color-mix(in srgb, #a78bfa 65%, var(--text-strong));
   cursor: pointer;
   font-size: 0.9rem;
   line-height: 1;
@@ -2560,8 +2560,8 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   border-radius: 50%;
 }
 :where(.plugin-store) .pack-selected-remove:hover {
-  color: #fff;
-  background: #3a2a6a;
+  color: var(--text-strong);
+  background: color-mix(in srgb, #7c4dff 30%, var(--field-deep));
 }
 @media (max-width: 640px) {
   :where(.plugin-store) .pack-detail-actions {

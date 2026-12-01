@@ -222,10 +222,10 @@ watch([() => route.path, locale], () => {
   padding: 60px 20px;
   color: var(--text-dim);
 }
-.not-found h2 { color: #fff; margin-bottom: 12px; }
+.not-found h2 { color: var(--text-strong); margin-bottom: 12px; }
 .md-body { line-height: 1.8; }
-.md-body :deep(h1) { font-size: 1.8rem; color: #fff; border-bottom: 2px solid var(--border); padding-bottom: 10px; margin: 0 0 24px; }
-.md-body :deep(h2) { font-size: 1.35rem; color: #fff; border-left: 4px solid var(--accent); padding-left: 12px; margin: 40px 0 16px; }
+.md-body :deep(h1) { font-size: 1.8rem; color: var(--text-strong); border-bottom: 2px solid var(--border); padding-bottom: 10px; margin: 0 0 24px; }
+.md-body :deep(h2) { font-size: 1.35rem; color: var(--text-strong); border-left: 4px solid var(--accent); padding-left: 12px; margin: 40px 0 16px; }
 .md-body :deep(h3) { font-size: 1.05rem; color: var(--accent); margin: 24px 0 10px; }
 .md-body :deep(h4) { font-size: 0.95rem; color: var(--accent2); margin: 16px 0 8px; }
 .md-body :deep(> :is(p, ul, ol, blockquote)) { max-inline-size: 68rem; }
@@ -235,13 +235,13 @@ watch([() => route.path, locale], () => {
 .md-body :deep(blockquote) { border-left: 4px solid var(--border); margin: 16px 0; padding: 8px 16px; color: var(--text-dim); background: var(--surface); border-radius: 0 6px 6px 0; }
 .md-body :deep(table) { margin: 16px 0; width: 100%; border-collapse: collapse; }
 .md-body :deep(th), .md-body :deep(td) { border: 1px solid var(--border); padding: 6px 12px; text-align: left; overflow-wrap: anywhere; }
-.md-body :deep(th) { background: var(--surface); color: #fff; font-weight: 600; }
+.md-body :deep(th) { background: var(--surface); color: var(--text-strong); font-weight: 600; }
 .md-body :deep(img) { max-width: 100%; border-radius: 6px; border: 1px solid var(--border); display: block; margin: 16px auto; }
 .md-body :deep(hr) { border: none; border-top: 1px solid var(--border); margin: 32px 0; }
 .md-body :deep(a) { color: var(--accent); }
-.md-body :deep(code) { font-family: "Fira Code", "Cascadia Code", "Consolas", monospace; font-size: 0.875rem; background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; color: #ffa8a8; }
+.md-body :deep(code) { font-family: "Fira Code", "Cascadia Code", "Consolas", monospace; font-size: 0.875rem; background: var(--code-bg); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; color: var(--code-inline); }
 .md-body :deep(pre) { font-family: "Fira Code", "Cascadia Code", "Consolas", monospace; font-size: 0.875rem; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; overflow-x: auto; margin: 12px 0 18px; line-height: 1.6; }
-.md-body :deep(pre code) { background: none; border: none; padding: 0; color: #ced4da; }
+.md-body :deep(pre code) { background: none; border: none; padding: 0; color: var(--code-text); }
 
 :deep(.kw) { color: #cc99cd; }
 :deep(.fn) { color: #6fb3d2; }
@@ -257,7 +257,7 @@ watch([() => route.path, locale], () => {
   border-radius: 8px;
   padding: 16px 20px;
   line-height: 1.8;
-  color: #ced4da;
+  color: var(--code-text);
   margin: 12px 0 18px;
   white-space: pre-wrap;
 }

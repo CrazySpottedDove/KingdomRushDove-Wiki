@@ -57,7 +57,9 @@ export const en: Record<MessageKey, string> = {
   'nav.palette': 'Color scheme',
   'nav.palette.classic': 'Classic',
   'nav.palette.pine': 'Pine',
-  'nav.palette.ember': 'Ember',
+  'nav.palette.ember': 'Sand',
+  'nav.palette.mono': 'Mono',
+  'nav.palette.light': 'Light',
 
   // ── Home ─────────────────────────────────
   'home.index.title': 'Index',

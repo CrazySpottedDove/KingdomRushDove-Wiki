@@ -183,7 +183,7 @@ onUnmounted(() => pendingLoad?.abort())
   padding: 10px 14px;
   transition: background .18s ease, border-color .18s ease, transform .18s ease;
 }
-.commit-msg { color: #f1f3f5; font-weight: 600; overflow-wrap: anywhere; }
+.commit-msg { color: var(--text-strong); font-weight: 600; overflow-wrap: anywhere; }
 .commit:hover { text-decoration: none; }
 .commit-meta { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: .8rem; color: var(--text-dim); overflow-wrap: anywhere; }
 .commit-hash {
@@ -200,7 +200,7 @@ onUnmounted(() => pendingLoad?.abort())
 .commit:focus-visible,
 .history-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (hover: hover) {
-  .commit:hover { background: #292f38; border-color: var(--accent); transform: translateY(-2px); }
+  .commit:hover { background: var(--surface-hover); border-color: var(--accent); transform: translateY(-2px); }
   .commit:hover .diff-label span { transform: translateX(2px); }
 }
 @media (min-width: 920px) {

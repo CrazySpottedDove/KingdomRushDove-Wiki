@@ -477,6 +477,7 @@ watch(targetUser, (_, __, onCleanup) => {
   --surface: color-mix(in srgb, var(--surface-solid) 70%, transparent);
   --accent: var(--banner-accent);
   --text-dim: #b8bec8;
+  --text-strong: #fff;
 }
 .profile-content.has-banner :deep(.card-cover-placeholder) {
   background-color: color-mix(in srgb, var(--code-bg) 48%, transparent);
@@ -516,7 +517,7 @@ watch(targetUser, (_, __, onCleanup) => {
 .avatar-edit-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .2s; color: #fff; font-size: 0.7rem; border-radius: 50%; }
 .profile-avatar:hover .avatar-edit-overlay { opacity: 1; }
 .profile-info { flex: 1; min-width: 200px; }
-.profile-display-name { overflow-wrap: anywhere; font-size: 1.8rem; font-weight: 700; color: #fff; margin-bottom: 2px; display: flex; align-items: center; gap: 10px; }
+.profile-display-name { overflow-wrap: anywhere; font-size: 1.8rem; font-weight: 700; color: var(--text-strong); margin-bottom: 2px; display: flex; align-items: center; gap: 10px; }
 .profile-username { font-size: 0.85rem; color: var(--text-dim); margin-bottom: 8px; }
 .edit-profile-btn { padding: 2px 8px; font-size: 0.75rem; margin-left: 8px; }
 .social-links { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
@@ -544,7 +545,7 @@ watch(targetUser, (_, __, onCleanup) => {
 .donation-modal { max-width: 520px; text-align: center; }
 .donation-modal img { display: block; max-width: min(100%, 420px); max-height: 65vh; margin: 0 auto; object-fit: contain; background: #fff; border-radius: 6px; }
 .donation-modal p { color: var(--text-dim); margin: 14px 0 0; font-size: .86rem; }
-.section-title { font-size: 1rem; font-weight: 700; color: #fff; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+.section-title { font-size: 1rem; font-weight: 700; color: var(--text-strong); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
 .bio-content { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; line-height: 1.75; font-size: 0.9rem; min-height: 60px; }
 .bio-content.empty { color: var(--text-dim); font-style: italic; }
 .bio-editor { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
@@ -557,13 +558,13 @@ watch(targetUser, (_, __, onCleanup) => {
 .btn-follow-dev { padding: 8px 16px; border: 1px solid #6c5ce7; background: #1e1845; color: #a29bfe; cursor: pointer; border-radius: 4px; font-size: 0.9rem; transition: all .2s; }
 .btn-follow-dev:hover { background: #2d1f6e; transform: translateY(-1px); }
 .btn-follow-dev.following { border-color: #a29bfe; color: #fff; background: #6c5ce7; }
-.modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
+.modal-backdrop { display: none; position: fixed; inset: 0; background: var(--overlay); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
 .modal-backdrop.show { display: flex; }
-.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px 28px; max-width: 860px; width: 100%; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px 28px; max-width: 860px; width: 100%; box-shadow: 0 12px 40px var(--shadow-color); }
 .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-.modal-header h3 { margin: 0; font-size: 1.05rem; color: #fff; }
+.modal-header h3 { margin: 0; font-size: 1.05rem; color: var(--text-strong); }
 .modal-close { background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-dim); line-height: 1; transition: color .15s; }
-.modal-close:hover { color: #fff; }
+.modal-close:hover { color: var(--text-strong); }
 .not-found { text-align: center; padding: 80px 20px; color: var(--text-dim); }
-.not-found h2 { color: #fff; margin-bottom: 12px; }
+.not-found h2 { color: var(--text-strong); margin-bottom: 12px; }
 </style>

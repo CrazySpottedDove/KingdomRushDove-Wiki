@@ -61,7 +61,7 @@ defineExpose({ close })
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface);
-    box-shadow: 0 10px 24px #0006;
+    box-shadow: 0 10px 24px var(--shadow-color);
   }
 }
 </style>

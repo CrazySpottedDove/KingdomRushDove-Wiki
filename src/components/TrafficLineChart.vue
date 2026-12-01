@@ -222,7 +222,7 @@ const hoverPoint = computed(() => {
           stroke-width="1"
           stroke-dasharray="4 4"
         />
-        <circle :cx="hoverPoint.x" :cy="hoverPoint.y" r="4" fill="var(--accent)" stroke="#fff" stroke-width="1.5" />
+        <circle :cx="hoverPoint.x" :cy="hoverPoint.y" r="4" fill="var(--accent)" stroke="var(--text-strong)" stroke-width="1.5" />
       </g>
     </svg>
   </div>
@@ -250,7 +250,7 @@ const hoverPoint = computed(() => {
 .chart-tip {
   font-size: .85rem;
   color: var(--accent);
-  background: rgba(0,0,0,.25);
+  background: var(--overlay);
   border-radius: 6px;
   padding: 2px 8px;
 }

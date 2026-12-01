@@ -60,7 +60,9 @@ export const zhCN = {
   'nav.palette': '配色方案',
   'nav.palette.classic': '经典暗蓝',
   'nav.palette.pine': '松林绿',
-  'nav.palette.ember': '炉火金',
+  'nav.palette.ember': '暖砂',
+  'nav.palette.mono': '墨黑',
+  'nav.palette.light': '素白',
 
   // ── 首页 ─────────────────────────────────
   'home.index.title': '索引',

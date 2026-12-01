@@ -38,11 +38,11 @@
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .plugin-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
-  border-color: #4a4d57;
+  box-shadow: 0 6px 24px var(--shadow-color);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .plugin-card-deprecated {
-  border-color: #6e3b3b;
+  border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
   opacity: 0.86;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-deprecated-badge {
@@ -51,17 +51,17 @@
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 0.75rem;
-  color: #ffb4a8;
-  background: #3d1d1d;
-  border: 1px solid #7e4141;
+  color: var(--danger);
+  background: var(--danger-tint);
+  border: 1px solid var(--danger);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-deprecated-badge .deprecated-reason-link {
   margin-left: 8px;
-  color: #ffd0c8;
+  color: var(--danger);
   text-decoration: underline;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-deprecated-badge .deprecated-reason-link:hover {
-  color: #fff;
+  color: var(--text-strong);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-cover {
   width: 100%;
@@ -83,36 +83,37 @@
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon {
   font-size: 2.5rem;
   opacity: 0.35;
+  color: color-mix(in srgb, var(--chip-c, var(--text-dim)) var(--chip-ink), var(--text-strong));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-gameplay {
-  color: #74c0fc;
+  --chip-c: #74c0fc;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-cosmetic {
-  color: #f783ac;
+  --chip-c: #f783ac;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-display {
-  color: #b197fc;
+  --chip-c: #b197fc;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-tower {
-  color: #ffa94d;
+  --chip-c: #ffa94d;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-hero {
-  color: #69db7c;
+  --chip-c: #69db7c;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-enemy {
-  color: #ff8787;
+  --chip-c: #ff8787;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-level {
-  color: #ffe066;
+  --chip-c: #ffe066;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-upgrade {
-  color: #4dd4c6;
+  --chip-c: #4dd4c6;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-generation {
-  color: #b8e986;
+  --chip-c: #b8e986;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-spell {
-  color: #d0a9ff;
+  --chip-c: #d0a9ff;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-body {
   padding: 12px 14px 8px;
@@ -132,63 +133,42 @@
   padding: 2px 8px;
   border-radius: 10px;
   font-weight: 600;
-  background: var(--surface-hover);
-  color: #888;
-  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--chip-c, var(--text-dim)) 16%, var(--field-deep));
+  color: color-mix(in srgb, var(--chip-c, var(--text-dim)) var(--chip-ink), var(--text-strong));
+  border: 1px solid color-mix(in srgb, var(--chip-c, var(--text-dim)) 45%, var(--border));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-gameplay {
-  color: #74c0fc;
-  border-color: #2d4a6a;
-  background: #12243a;
+  --chip-c: #74c0fc;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-cosmetic {
-  color: #f783ac;
-  border-color: #6a2a4a;
-  background: #3a1225;
+  --chip-c: #f783ac;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-display {
-  color: #b197fc;
-  border-color: #3d2a6a;
-  background: #1f1232;
+  --chip-c: #b197fc;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-tower {
-  color: #ffa94d;
-  border-color: #6a4a1a;
-  background: #3a2510;
+  --chip-c: #ffa94d;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-hero {
-  color: #69db7c;
-  border-color: #1f5a2a;
-  background: #0e2a15;
+  --chip-c: #69db7c;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-enemy {
-  color: #ff8787;
-  border-color: #6a2a2a;
-  background: #3a1212;
+  --chip-c: #ff8787;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-level {
-  color: #ffe066;
-  border-color: #5a5010;
-  background: #2a2808;
+  --chip-c: #ffe066;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-upgrade {
-  color: #4dd4c6;
-  border-color: #1f5a55;
-  background: #0e2a28;
+  --chip-c: #4dd4c6;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-generation {
-  color: #b8e986;
-  border-color: #4a6a2a;
-  background: #1f2a12;
+  --chip-c: #b8e986;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-spell {
-  color: #d0a9ff;
-  border-color: #4a2a6a;
-  background: #231238;
+  --chip-c: #d0a9ff;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cat-other {
-  color: #868e96;
-  border-color: #3a3b42;
+  --chip-c: #868e96;
   background: var(--surface-inset);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-like {
@@ -205,23 +185,23 @@
   white-space: nowrap;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-like:hover {
-  color: #ff6b6b;
-  background: #3a1212;
+  color: var(--danger);
+  background: var(--danger-tint);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-like.liked {
-  color: #ff6b6b;
+  color: var(--danger);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-like.favorited {
   color: #ffd700;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-like.favorited:hover {
   color: #ffed4e;
-  background: #3a3612;
+  background: color-mix(in srgb, #ffd700 18%, var(--field-deep));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-title {
   font-size: 0.98rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--text-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -284,27 +264,25 @@
   line-height: 1;
   padding: 2px 6px;
   border-radius: 4px;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--chip-c, var(--border)) 45%, var(--border));
+  color: color-mix(in srgb, var(--chip-c, var(--text-dim)) var(--chip-ink), var(--text-strong));
+  background: color-mix(in srgb, var(--chip-c, var(--text-dim)) 14%, var(--field-deep));
   text-transform: lowercase;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-branch-master {
-  color: #8fd3ff;
-  border-color: #2d6f8a;
-  background: #102a35;
+  --chip-c: #8fd3ff;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-branch-dev {
-  color: #ffd58a;
-  border-color: #8a6a2d;
-  background: #352a10;
+  --chip-c: #ffd58a;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-release-version {
   font-size: 0.68rem;
   line-height: 1;
   padding: 2px 6px;
   border-radius: 4px;
-  color: #9fe4a6;
-  border: 1px solid #3f7a48;
-  background: #14301a;
+  color: color-mix(in srgb, #9fe4a6 var(--chip-ink), var(--text-strong));
+  border: 1px solid color-mix(in srgb, #9fe4a6 45%, var(--border));
+  background: color-mix(in srgb, #9fe4a6 14%, var(--field-deep));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-desc {
   font-size: 0.8rem;
@@ -357,9 +335,9 @@
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-sm[disabled] {
   cursor: not-allowed;
   opacity: 0.65;
-  color: #ffb4a8;
-  border-color: #7e4141;
-  background: #3d1d1d;
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-tint);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-detail-sm {
   border-color: #2d8ca8;
@@ -386,10 +364,10 @@
   background: #1a4a2e;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-danger-sm {
-  border-color: #7f1d1d;
-  color: #f87171;
+  border-color: var(--danger);
+  color: var(--danger);
   background: transparent;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-danger-sm:hover {
-  background: #3d1010;
+  background: var(--danger-tint);
 }

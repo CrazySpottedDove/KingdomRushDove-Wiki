@@ -21,7 +21,7 @@ const menuButton = ref<HTMLButtonElement | null>(null)
 const auth = useAuthStore()
 const route = useRoute()
 const { t, locale, setLocale, locales } = useI18n()
-const palettes = ['classic', 'pine', 'ember'] as const
+const palettes = ['classic', 'pine', 'ember', 'mono', 'light'] as const
 const palette = ref<(typeof palettes)[number]>('classic')
 const paletteStorageKey = 'krdove_palette'
 
@@ -113,7 +113,7 @@ onMounted(async () => {
   position: relative;
   min-height: 54px;
 }
-.site-nav-brand { color: #fff; font-size: .95rem; font-weight: 700; white-space: nowrap; padding-right: 8px; }
+.site-nav-brand { color: var(--text-strong); font-size: .95rem; font-weight: 700; white-space: nowrap; padding-right: 8px; }
 .site-nav-brand:hover { color: var(--accent); text-decoration: none; }
 .site-nav-links, .nav-tools { display: flex; align-items: center; gap: 4px; }
 .site-nav-links a { color: var(--text); padding: 7px 8px; border-radius: 6px; font-size: .85rem; white-space: nowrap; }
@@ -147,7 +147,7 @@ onMounted(async () => {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 0 0 10px 10px;
-    box-shadow: 0 12px 24px rgb(0 0 0 / 35%);
+    box-shadow: 0 12px 24px var(--shadow-color);
     max-height: calc(100dvh - 66px);
     overflow: auto;
     padding-inline-end: max(8px, var(--scrollbar-overlay-inset));

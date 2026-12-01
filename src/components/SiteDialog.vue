@@ -38,7 +38,7 @@ dialog {
   color: var(--text);
   overflow: auto;
 }
-dialog::backdrop { background: rgb(0 0 0 / 65%); }
+dialog::backdrop { background: var(--overlay); }
 .dialog-content { padding: clamp(14px, 4vw, 24px); padding-inline-end: clamp(max(14px, var(--scrollbar-overlay-inset)), 4vw, 24px); }
 .dialog-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 .dialog-heading h2 { font-size: 1.2rem; }

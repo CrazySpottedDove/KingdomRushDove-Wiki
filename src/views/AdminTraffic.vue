@@ -331,7 +331,7 @@ h2.sec {
 .btn.active {
   border-color: var(--accent);
   background: var(--surface-hover);
-  color: #fff;
+  color: var(--text-strong);
 }
 .stat-card {
   background: var(--surface);

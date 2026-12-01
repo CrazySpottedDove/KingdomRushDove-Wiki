@@ -403,7 +403,7 @@ onUnmounted(() => {
 .btn.active {
   border-color: var(--accent);
   background: var(--surface-hover);
-  color: #fff;
+  color: var(--text-strong);
 }
 .log-date {
   padding: 6px 10px;
@@ -470,10 +470,10 @@ onUnmounted(() => {
   padding-inline-end: max(14px, var(--scrollbar-overlay-inset));
   max-height: 70vh;
   overflow: auto;
-  background: #101114;
+  background: var(--terminal-bg);
   border: 1px solid var(--border);
   border-radius: 10px;
-  color: #d9dee8;
+  color: var(--terminal-text);
   font-size: .82rem;
   line-height: 1.45;
   white-space: pre-wrap;

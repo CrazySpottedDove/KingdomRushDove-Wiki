@@ -467,7 +467,7 @@ onMounted(async () => {
 }
 .top-bar h1 {
   font-size: 1.5rem;
-  color: #fff;
+  color: var(--text-strong);
   margin: 0;
 }
 .top-bar-actions {
@@ -561,7 +561,7 @@ onMounted(async () => {
 .card-title {
   font-size: 1rem;
   font-weight: 700;
-  color: #fff;
+  color: var(--text-strong);
   margin-bottom: 6px;
   word-break: break-word;
 }
@@ -613,9 +613,9 @@ onMounted(async () => {
   font-size: 0.8rem;
 }
 .btn-like.liked {
-  background: #4b1f24;
-  border-color: #ff6b6b;
-  color: #ff8787;
+  background: var(--danger-tint);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 .pagination {
   display: flex;
@@ -628,7 +628,7 @@ onMounted(async () => {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.65);
+  background: var(--overlay);
   display: none;
   align-items: center;
   justify-content: center;
@@ -668,7 +668,7 @@ onMounted(async () => {
   border-radius: 8px;
   padding: 8px 10px;
   padding-inline-end: max(10px, var(--scrollbar-overlay-inset));
-  background: #1f2228;
+  background: var(--surface-inset);
 }
 .comment {
   border-bottom: 1px dashed var(--border);

@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onUnmounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n'
-import SiteDialog from '../components/SiteDialog.vue'
-import CommitDiffPreview from './CommitDiffPreview.vue'
 
 interface Commit {
   hash: string
@@ -11,10 +10,20 @@ interface Commit {
   message: string
 }
 
-const page = ref(1)
+const route = useRoute()
+const router = useRouter()
 const branches = ['master', 'dev'] as const
 type Branch = typeof branches[number]
-const branch = ref<Branch>('master')
+const branch = computed<Branch>(() => route.query.branch === 'dev' ? 'dev' : 'master')
+const page = computed(() => {
+  const value = Number(route.query.page)
+  return Number.isSafeInteger(value) && value > 0 ? value : 1
+})
+const historyQuery = computed(() => ({
+  branch: branch.value === 'dev' ? 'dev' : undefined,
+  page: page.value > 1 ? String(page.value) : undefined,
+}))
+const showDiff = computed(() => route.name === 'historyDiff')
 const PER_PAGE = 30
 const VISIBLE_PAGES = 7
 const COMPACT_PAGES = 3
@@ -23,11 +32,9 @@ const totalPages = ref(1)
 const loading = ref(true)
 const failed = ref(false)
 const listRegion = ref<HTMLElement | null>(null)
-const selected = ref<Commit | null>(null)
-const diff = ref<{ diff: string; truncated: boolean } | null>(null)
-const diffFailed = ref(false)
+const commitMessage = computed(() => list.value.find((commit) => commit.hash === route.params.hash)?.message)
 let pendingLoad: AbortController | undefined
-let pendingDiff: AbortController | undefined
+let listScrollTop = 0
 
 function pageWindowStart(size: number) {
   return Math.max(1, Math.min(page.value - Math.floor(size / 2), totalPages.value - size + 1))
@@ -45,6 +52,7 @@ async function load() {
   pendingLoad = request
   loading.value = true
   failed.value = false
+  listScrollTop = 0
   listRegion.value?.scrollTo(0, 0)
   try {
     const res = await fetch(`/commits_history?branch=${branch.value}&page=${page.value}&per_page=${PER_PAGE}`, { signal: request.signal })
@@ -69,59 +77,47 @@ async function load() {
 
 function goTo(n: number) {
   if (!Number.isInteger(n) || n < 1 || n > totalPages.value || n === page.value) return
-  page.value = n
-  load()
+  router.replace({
+    name: showDiff.value ? 'historyDiff' : 'history',
+    params: route.params,
+    query: { ...historyQuery.value, page: n > 1 ? String(n) : undefined },
+  })
 }
 
 function switchBranch(next: Branch) {
   if (next === branch.value) return
-  branch.value = next
-  page.value = 1
-  totalPages.value = 1
-  load()
+  router.replace({ name: 'history', query: { branch: next === 'dev' ? next : undefined } })
 }
 
 function jumpTo(event: Event) {
   const input = event.target as HTMLInputElement
   goTo(input.valueAsNumber)
-  input.value = String(page.value)
-}
-
-function diffUrl(commit: Commit) {
-  return `/commits_history/${encodeURIComponent(commit.hash)}/diff?branch=${branch.value}`
-}
-
-async function openDiff(commit: Commit) {
-  pendingDiff?.abort()
-  const request = new AbortController()
-  pendingDiff = request
-  selected.value = commit
-  diff.value = null
-  diffFailed.value = false
-  try {
-    const res = await fetch(diffUrl(commit), { signal: request.signal })
-    if (!res.ok) throw new Error(String(res.status))
-    const result = await res.json()
-    if (!request.signal.aborted) diff.value = result
-  } catch {
-    if (!request.signal.aborted) diffFailed.value = true
+  if (input.valueAsNumber < 1 || input.valueAsNumber > totalPages.value || !Number.isInteger(input.valueAsNumber)) {
+    input.value = String(page.value)
   }
 }
 
-function closeDiff() {
-  pendingDiff?.abort()
-  selected.value = null
-}
+watch([branch, page], ([next], [previous]) => {
+  if (next !== previous) totalPages.value = 1
+  load()
+}, { immediate: true })
 
-onMounted(load)
-onUnmounted(() => {
-  pendingLoad?.abort()
-  pendingDiff?.abort()
+watch(() => route.params.hash, (hash, previousHash) => {
+  const region = listRegion.value
+  if (!region) return
+  if (hash && !previousHash) listScrollTop = region.scrollTop
+  if (!hash && typeof previousHash === 'string') {
+    nextTick(() => {
+      region.scrollTop = listScrollTop
+      region.querySelector<HTMLElement>(`[data-commit="${CSS.escape(previousHash)}"]`)?.focus({ preventScroll: true })
+    })
+  }
 })
+onUnmounted(() => pendingLoad?.abort())
 </script>
 
 <template>
-  <main class="history-page">
+  <main v-show="!showDiff" class="history-page">
     <header class="history-heading">
       <h1>{{ t('nav.history') }}</h1>
       <div class="branch-picker" role="group" :aria-label="t('history.branch')">
@@ -139,15 +135,16 @@ onUnmounted(() => {
       <div v-else-if="!list.length" class="status">{{ t('history.empty') }}</div>
       <ul v-else class="commit-list">
         <li v-for="commit in list" :key="commit.hash">
-          <button type="button" class="commit" aria-haspopup="dialog" @click="openDiff(commit)">
+          <RouterLink class="commit" :data-commit="commit.hash"
+            :to="{ name: 'historyDiff', params: { hash: commit.hash }, query: historyQuery }">
             <span class="commit-msg">{{ commit.message || t('history.no_message') }}</span>
             <span class="commit-meta">
               <span>{{ commit.author }}</span>
               <span>{{ commit.date }}</span>
               <code class="commit-hash">{{ commit.hash.slice(0, 8) }}</code>
             </span>
-            <span class="diff-label" aria-hidden="true">diff <span>↗</span></span>
-          </button>
+            <span class="diff-label" aria-hidden="true">diff <span>›</span></span>
+          </RouterLink>
         </li>
       </ul>
     </section>
@@ -169,25 +166,8 @@ onUnmounted(() => {
       </div>
     </nav>
 
-    <SiteDialog class="diff-dialog" :open="!!selected" :title="t('history.diff')" @close="closeDiff">
-      <template v-if="selected">
-        <div class="diff-toolbar">
-          <p class="diff-commit"><code class="commit-hash">{{ selected.hash.slice(0, 8) }}</code>{{ selected.message }}</p>
-          <a v-if="diff" class="diff-source" :href="diffUrl(selected)" target="_blank" rel="noopener">{{ t('history.diff_json') }} ↗</a>
-        </div>
-        <div v-if="diffFailed" class="load-error" role="alert">
-          {{ t('common.load_failed') }}
-          <button class="btn" @click="openDiff(selected)">{{ t('common.retry') }}</button>
-        </div>
-        <div v-else-if="!diff" class="status" role="status">{{ t('common.loading') }}</div>
-        <template v-else>
-          <p v-if="diff.truncated" class="diff-limit">{{ t('history.diff_limit') }}</p>
-          <CommitDiffPreview v-if="diff.diff" :patch="diff.diff" />
-          <p v-else class="status">{{ t('history.diff_empty') }}</p>
-        </template>
-      </template>
-    </SiteDialog>
   </main>
+  <RouterView :message="commitMessage" />
 </template>
 
 <style scoped>
@@ -239,6 +219,7 @@ onUnmounted(() => {
   transition: background .18s ease, border-color .18s ease, transform .18s ease;
 }
 .commit-msg { color: #f1f3f5; font-weight: 600; overflow-wrap: anywhere; }
+.commit:hover { text-decoration: none; }
 .commit-meta { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: .8rem; color: var(--text-dim); overflow-wrap: anywhere; }
 .commit-hash {
   font-family: "Fira Code", Consolas, monospace;
@@ -255,7 +236,7 @@ onUnmounted(() => {
 .history-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (hover: hover) {
   .commit:hover { background: #292f38; border-color: var(--accent); transform: translateY(-2px); }
-  .commit:hover .diff-label span { transform: translate(2px, -2px); }
+  .commit:hover .diff-label span { transform: translateX(2px); }
 }
 @media (min-width: 920px) {
   .commit-list { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }
@@ -287,10 +268,4 @@ onUnmounted(() => {
 .status { color: var(--text-dim); padding: 12px 0; }
 .load-error { color: var(--danger); }
 .load-error .btn { margin-inline-start: 6px; }
-.diff-dialog { width: min(100% - 24px, 1480px); }
-.diff-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; margin-bottom: 12px; }
-.diff-commit { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-.diff-commit .commit-hash { margin-inline-end: 9px; white-space: nowrap; }
-.diff-source { font-size: .83rem; white-space: nowrap; }
-.diff-limit { color: var(--warn); }
 </style>

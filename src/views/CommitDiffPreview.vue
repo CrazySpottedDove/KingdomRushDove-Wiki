@@ -82,7 +82,7 @@ function showMoreLines() {
   display: grid;
   grid-template-columns: clamp(170px, 24%, 310px) minmax(0, 1fr);
   gap: 12px;
-  height: min(64dvh, 760px);
+  min-height: 0;
 }
 .file-list, .file-panel {
   min-height: 0;
@@ -140,11 +140,11 @@ function showMoreLines() {
 .annotation { grid-column: 1 / -1; padding: 4px 12px; color: #b7c5d4; background: #232830; }
 .hunk .annotation { color: #b0d5f5; background: #1b3040; }
 .more-lines { margin: 8px 12px; }
-.raw-diff { max-height: 64dvh; padding: 12px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; }
+.raw-diff { min-height: 0; margin: 0; padding: 12px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; }
 .file-button:focus-visible, .diff-scroll:focus-visible, .raw-diff:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 @media (max-width: 650px) {
-  .diff-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; height: 58dvh; }
+  .diff-preview { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: 8px; }
   .file-list { display: none; }
   .file-picker { display: flex; gap: 8px; align-items: center; font-size: .85rem; }
   .file-picker select {

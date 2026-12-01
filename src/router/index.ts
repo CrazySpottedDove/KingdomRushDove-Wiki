@@ -28,6 +28,13 @@ const router = createRouter({
       path: '/history',
       name: 'history',
       component: () => import('../views/HistoryPage.vue'),
+      children: [
+        {
+          path: ':hash',
+          name: 'historyDiff',
+          component: () => import('../views/HistoryDiffPage.vue'),
+        },
+      ],
     },
     {
       path: '/changelog',

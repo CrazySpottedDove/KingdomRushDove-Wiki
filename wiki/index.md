@@ -19,7 +19,7 @@
 
 ## 移植
 
-Dove 版移植了 1, 2, 3, 5 代的大部分可玩内容，包括全部英雄、防御塔和地图。你可以在任何关卡使用所有已移植的防御塔。
+Dove 版移植了 1、2、3、5、6 代的大部分可玩内容，包括全部英雄、防御塔和地图。你可以在任何关卡使用所有已移植的防御塔。
 
 ![alt text](mdPaste/changelog/image.webp)
 
@@ -32,7 +32,7 @@ Dove 版移植了 1, 2, 3, 5 代的大部分可玩内容，包括全部英雄、
 Dove 对基本全部防御塔和英雄做了平衡性调整。本着不做削弱的原则，为保证难度，提高了敌人的数值。
 
 - 老兵难度下，经济更低，英雄升级更难，敌人后期出兵更快。
-- 不可能难度下，敌人数值更高，高生命单位受到非变形秒杀时转化为最大生命值伤害，且后期数值继续提高。
+- 不可能难度下，敌人数值更高，高生命敌人获得一定秒杀抗性，且后期数值继续提高。
 
 调整示意：
 
@@ -40,7 +40,7 @@ Dove 对基本全部防御塔和英雄做了平衡性调整。本着不做削弱
 
 ## 科技
 
-- 开放 6 级科技，两条科技线，实现了智能火雨。
+- 开放 6 级科技，四条科技线，实现了智能火雨。
 
 ## 可操作性
 
@@ -124,87 +124,13 @@ Dove 对基本全部防御塔和英雄做了平衡性调整。本着不做削弱
 
 ## 斗蛐蛐
 
-本改版提供了用户自定义斗蛐蛐的功能。
+斗蛐蛐是用于极限测试与挑战的模式：开启后关卡不再判定失败，生命值可以为负，HUD 改为显示场上敌人数与敌人生命倍率；通关时按剩余生命评星，并统计用时与牺牲数。
 
-在 `patches` 文件夹中提供了 `criket_template.lua` 作为斗蛐蛐文件的参考模板。
-
-```lua
--- 这是一个编辑斗蛐蛐出怪的样例文件
--- 你可以在同一文件夹中创建一个名为 criket.lua 的新文件来定义你的斗蛐蛐波次
--- 若你的 criket 缺少一些设置将会使用本文件的设置
-return {
-	on = false, -- 是否启用斗蛐蛐，需要则置为 true
-	cash = 50000, -- 初始金币
-	groups = {
-		{ -- 第 1 组出怪
-			path_index = 1, -- 设置出怪路径为 1（至少为 1）
-			delay = 5, -- 开始出这组怪的延迟，单位为秒
-			spawns = {
-				{ -- 出怪 1
-					creep = "enemy_goblin", -- 选择出怪：哥布林
-					max = 100, -- 总数量
-					interval = 0.1, -- 每隔 0.1 秒出一个哥布林
-					fixed_sub_path = 0, -- 子路径，0 为随机
-					interval_next = 5, -- 出完后，过 5 秒出下一怪
-				},
-				{ -- 出怪 2
-					creep = "enemy_fat_orc", -- 选择出怪：兽人
-					max = 50, -- 总数量
-					interval = 0.2, -- 每隔 0.2 秒出一个兽人
-					fixed_sub_path = 0, -- 子路径，0 为随机
-					interval_next = 0,
-				},
-			},
-		},
-		{ -- 第 2 组出怪
-			path_index = 1, -- 设置出怪路径为 1
-			delay = 0, -- 开始出怪前的延迟，单位为秒
-			spawns = {
-				{ -- 出怪 1
-					creep = "enemy_goblin", -- 选择出怪：哥布林
-					max = 100, -- 总数量
-					interval = 0.1, -- 每隔 0.1 秒出一个哥布林
-					fixed_sub_path = 0, -- 子路径，0 为随机
-					interval_next = 5, -- 出完后，过 5 秒出下一怪
-				},
-			},
-		},
-	},
-	required_textures = { -- 启用的贴图列表
-		"go_enemies_acaroth",
-		"go_enemies_ancient_metropolis",
-		"go_enemies_bandits",
-		"go_enemies_bittering_rancor",
-		"go_enemies_blackburn",
-		"go_enemies_desert",
-		"go_enemies_elven_woods",
-		"go_enemies_faerie_grove",
-		"go_enemies_forgotten_treasures",
-		"go_enemies_grass",
-		"go_enemies_halloween",
-		"go_enemies_hulking_rage",
-		"go_enemies_ice",
-		"go_enemies_jungle",
-		"go_enemies_mactans_malicia",
-		"go_enemies_rising_tides",
-		"go_enemies_rotten",
-		"go_enemies_sarelgaz",
-		"go_enemies_storm",
-		"go_enemies_torment",
-		"go_enemies_underground",
-		"go_enemies_wastelands",
-	},
-	required_sounds = { -- 启用的音效列表
-		"hero_gerald", -- 比如说，有一个特殊的英雄 boss gerald，可能就需要他的音效
-	},
-}
-```
-
-您可以在**存档位置**中找到 `criket.lua` ，并通过修改它的方式自定义斗蛐蛐出怪。另外，只有在 `on` 置为 `true` 时，斗蛐蛐文件才生效。
+- 在存档目录的 `criket.lua` 中把 `on` 置为 `true` 即可启用（该文件会在首次运行时由 `patches/criket_template.lua` 自动生成，请勿直接修改模板）。`criket.lua` 目前只识别 `on` 这一个字段。
+- 在选关界面按 `f2` 可打开「斗蛐蛐配置」，随时开关该模式。
+- 局内按 `f1` 可打开一键造塔菜单（需先在大地图 UI 设置中开启），便于快速布防；开启斗蛐蛐后按回车可立即重开。
 
 - 注：您自己的存档可以在 `KingdomRushDove` 目录提供的快捷方式 `存档位置` 中查询。
-
-在选关阶段，您可以通过点击 `f2` 键的方式呼出斗蛐蛐配置界面，决定是否启动斗蛐蛐模式。
 
 ## 优化
 

@@ -6,7 +6,7 @@ Welcome to the world of plugin development! This chapter also covers core extens
 
 Dove keeps plugins in the `plugins/` directory inside your save directory. Every plugin needs a unique entry name so it cannot clash with other plugins.
 
-A typical plugin directory looks like this:
+A typical plugin directory looks like this (the directory name must exactly match `entry`, otherwise the plugin manager refuses to load it):
 
 - `${entry}.lua`: the plugin entry file.
 - `config.lua`: the plugin metadata file.
@@ -25,15 +25,16 @@ return {
 	desc = "Short description of what the plugin does",
 	url = "Plugin repository URL, or an empty string",
 	by = "Author account name",
-	category = "other", -- Plugin type. One of: "gameplay", "cosmetic", "display", "tower", "hero", "enemy", "level", "other",
+	category = "other", -- Plugin type. One of: "gameplay", "cosmetic", "display", "tower", "hero", "enemy", "level", "upgrade", "generation", "spell", "other",
 	enabled = true, -- Enabled state; when false the mod is not loaded
 	priority = 0, -- Load priority; use 0 if unsure
 	branch = "master", -- Optional: release channel, "master" stable / "dev" developer preview
 	min_version = "2.0.7.8", -- Optional: minimum game version required to run this plugin. Omit or leave empty for no restriction
+	release_version = "2.1.0.9", -- Optional, only for branch = "dev": automatically promote to stable once the stable game reaches this version
 }
 ```
 
-Except for the optional `min_version` and `branch`, none of the metadata fields may be `nil`.
+Except for the optional `min_version`, `branch` and `release_version`, none of the metadata fields may be `nil`.
 
 ### min_version: requiring a minimum game version
 
@@ -62,7 +63,41 @@ Rules:
 - The server keeps separate master/dev namespaces; the same `entry` does not overwrite the other channel.
 - A developer-preview store receives both master and dev releases: the dev release is shown when its version is not lower than master, otherwise master is shown. If one side declares a `min_version` the current game does not satisfy, the compatible side wins.
 - A dev release always reports 0 downloads. When a master entry with the same name exists, its comments, likes and cover are reused.
-- Only `branch = "master"` uploads ask about a `cover.*` file.
+- Stable uploads ask whether to include a `cover.*` file from the plugin root; dev uploads first ask whether to "convert to master and upload" or "continue uploading as dev".
+
+### release_version: promoting dev plugins automatically
+
+`release_version` is an **optional** field that **only applies to `branch = "dev"` plugins**. Its value is a dotted game version compared against the game's `version.lua` `id`.
+
+When you upload a plugin on the dev channel and want it promoted automatically once the stable game reaches a certain version, write:
+
+```lua
+return {
+	-- ...
+	branch = "dev",
+	release_version = "2.1.0.9",
+}
+```
+
+Dev plugins that satisfy all of the following are queued for an automatic promotion test:
+
+- `branch = "dev"`;
+- `release_version` is set;
+- the current game version is **greater than or equal to** `release_version`;
+- if a master release with the same entry exists, the dev version must also be newer than it.
+
+There are two triggers:
+
+- the server receives an update push on the game's `master` branch;
+- a dev plugin finishes uploading while the current game already satisfies `release_version`; it is queued immediately instead of waiting for the next game update.
+
+The server then runs an initialisation test on each plugin (level plugins are also entered and played). On success it promotes the plugin automatically:
+
+- the packaged `config.lua` gets `branch = "master"` and loses `release_version`;
+- it is published to the master channel as a stable update;
+- the dev release is kept, with `release_version` erased so it is not promoted twice.
+
+If the test fails, the dev release is left untouched and the next trigger tries again. Omitting `release_version` (or leaving it empty) disables auto-promotion; the field is ignored when uploading with `branch = "master"`.
 
 ## Plugin entry file
 

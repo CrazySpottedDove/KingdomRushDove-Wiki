@@ -34,7 +34,7 @@ end
 ```lua
 local M = {}
 
-M.id = "spell_my_plugin"
+M.name = "spell_my_plugin"
 M.i18n = "POWER_MY_PLUGIN_SPELL"
 M.control = "power_my_plugin_spell_control"
 -- Button texture for the spell
@@ -51,24 +51,30 @@ M.name_style = {
 	shaders = {"p_outline", "p_glow"},
 	shader_margin = 16
 }
--- Base-game textures used in a match
-M.required_textures = {}
--- Plugin textures used in a match
-M.plugin_required_textures = {
-	["go_power_my_plugin_spell"] = {
-		use_bytecode = false,
-		path = "my_plugin/assets/images"
+-- Resources are declared per scene, using the same fields as that scene's required_*
+-- (the base game only reads the game scene for spells)
+M.resources = {
+	game = {
+		-- Base-game textures used in a match
+		required_textures = {},
+		-- Plugin textures used in a match
+		plugin_required_textures = {
+			["go_power_my_plugin_spell"] = {
+				use_bytecode = false,
+				path = "my_plugin/assets/images"
+			}
+		},
+		-- Sounds used in a match
+		required_sounds = {},
+		-- Plugin sounds used in a match
+		plugin_required_sounds = {"my_plugin_spell_sounds"},
+		-- Exoskeletons used in a match
+		required_exoskeletons = {},
+		-- Plugin exoskeletons used in a match
+		plugin_required_exoskeletons = {
+			["my_plugin_spell_exo"] = {path = "my_plugin/assets/exoskeletons"}
+		}
 	}
-}
--- Sounds used in a match
-M.required_sounds = {}
--- Plugin sounds used in a match
-M.plugin_required_sounds = {"my_plugin_spell_sounds"}
--- Exoskeletons used in a match
-M.required_exoskeletons = {}
--- Plugin exoskeletons used in a match
-M.plugin_required_exoskeletons = {
-	["my_plugin_spell_exo"] = {path = "my_plugin/assets/exoskeletons"}
 }
 
 return M
@@ -107,10 +113,11 @@ Prefix template names with the plugin name to avoid clashing with the base game.
 
 ## Level
 
-The level is derived from the average of the rain and reinforcements techs, clamped to 1–6:
+The level is derived from the average of the rain and reinforcements techs, capped by the level's tech limit (the base game sets `SPELLS.max_level = 6`):
 
 ```lua
-level = clamp(1, 6, ceil((UP.levels.rain + UP.levels.reinforcements) / 2))
+local max_lvl = math.min(store.level.max_upgrade_level or UP.max_level or SPELLS.max_level, 6)
+level = clamp(1, max_lvl, math.ceil(UP.levels.rain + UP.levels.reinforcements) / 2)
 ```
 
 `M.apply(level)` runs before `UP:patch_templates`. Only change values and switches; do not register templates again:

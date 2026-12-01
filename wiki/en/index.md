@@ -19,7 +19,7 @@ Kingdom Rush Dove is a multi-generation port that aims to improve balance, contr
 
 ## Port
 
-Dove ports most of the playable content of KR 1, 2, 3 and 5, including every hero, tower and map. You can use every ported tower in any level.
+Dove ports most of the playable content of KR 1, 2, 3, 5 and 6, including every hero, tower and map. You can use every ported tower in any level.
 
 ![alt text](mdPaste/changelog/image.webp)
 
@@ -32,7 +32,7 @@ Heroes unlock once you beat their level.
 Dove rebalances almost every tower and hero. To keep the difficulty without nerfing anything, enemy stats were raised instead.
 
 - On Veteran, gold is tighter, heroes level more slowly and enemies spawn faster in the late game.
-- On Impossible, enemy stats are higher, units with a lot of HP that would be instantly killed by a non-transforming execute take damage equal to their max HP instead, and their stats keep growing in the late game.
+- On Impossible, enemy stats are higher, high-HP enemies gain some resistance to instant kills, and their stats keep growing in the late game.
 
 Example of the changes:
 
@@ -40,7 +40,7 @@ Example of the changes:
 
 ## Tech
 
-- Tech level 6 is unlocked, with two tech lines, and smart rain of fire.
+- Tech level 6 is unlocked, with four tech lines, and smart rain of fire.
 
 ## Controls
 
@@ -122,89 +122,15 @@ General, we need you and your brave men to go to this lost garden and find out t
 
 ![alt text](mdPaste/changelog/image-11.webp)
 
-## Cricket Fights
+## Cricket Mode
 
-This mod lets players define their own cricket fights (creep battles).
+Cricket mode is a sandbox for stress tests and challenges: once enabled, the level never counts as a defeat and lives may go negative. The HUD shows the number of living enemies and the enemy HP multiplier instead of the wave counter; clearing the level awards stars from the remaining lives and records the time and number of sacrifices.
 
-The `patches` folder contains `criket_template.lua` as a reference template.
-
-```lua
--- Sample file for editing cricket fight spawns
--- Create a new file named criket.lua in the same folder to define your own waves
--- Any setting missing from your criket file falls back to this file
-return {
-	on = false, -- Enable cricket fights: set to true when needed
-	cash = 50000, -- Starting gold
-	groups = {
-		{ -- Spawn group 1
-			path_index = 1, -- Spawn path 1 (must be at least 1)
-			delay = 5, -- Delay before this group starts, in seconds
-			spawns = {
-				{ -- Spawn 1
-					creep = "enemy_goblin", -- Enemy: goblin
-					max = 100, -- Total count
-					interval = 0.1, -- One goblin every 0.1 s
-					fixed_sub_path = 0, -- Sub path; 0 means random
-					interval_next = 5, -- 5 s after this spawn finishes, the next one starts
-				},
-				{ -- Spawn 2
-					creep = "enemy_fat_orc", -- Enemy: orc
-					max = 50, -- Total count
-					interval = 0.2, -- One orc every 0.2 s
-					fixed_sub_path = 0, -- Sub path; 0 means random
-					interval_next = 0,
-				},
-			},
-		},
-		{ -- Spawn group 2
-			path_index = 1, -- Spawn path 1
-			delay = 0, -- Delay before this group starts, in seconds
-			spawns = {
-				{ -- Spawn 1
-					creep = "enemy_goblin", -- Enemy: goblin
-					max = 100, -- Total count
-					interval = 0.1, -- One goblin every 0.1 s
-					fixed_sub_path = 0, -- Sub path; 0 means random
-					interval_next = 5, -- 5 s after this spawn finishes, the next one starts
-				},
-			},
-		},
-	},
-	required_textures = { -- Enabled atlases
-		"go_enemies_acaroth",
-		"go_enemies_ancient_metropolis",
-		"go_enemies_bandits",
-		"go_enemies_bittering_rancor",
-		"go_enemies_blackburn",
-		"go_enemies_desert",
-		"go_enemies_elven_woods",
-		"go_enemies_faerie_grove",
-		"go_enemies_forgotten_treasures",
-		"go_enemies_grass",
-		"go_enemies_halloween",
-		"go_enemies_hulking_rage",
-		"go_enemies_ice",
-		"go_enemies_jungle",
-		"go_enemies_mactans_malicia",
-		"go_enemies_rising_tides",
-		"go_enemies_rotten",
-		"go_enemies_sarelgaz",
-		"go_enemies_storm",
-		"go_enemies_torment",
-		"go_enemies_underground",
-		"go_enemies_wastelands",
-	},
-	required_sounds = { -- Enabled sounds
-		"hero_gerald", -- e.g. a special hero boss such as Gerald may need his sounds
-	},
-}
-```
-
-You can find `criket.lua` in your **save location** and edit it to customise cricket fight spawns. The file only takes effect when `on` is `true`.
+- Set `on = true` in `criket.lua` inside your save directory to enable it. The file is generated from `patches/criket_template.lua` on first run; do not edit the template itself. `criket.lua` currently recognises only the `on` field.
+- On the level select screen, press `f2` to open the cricket configuration and toggle the mode at any time.
+- In a match, press `f1` to open the one-click build menu (enable it first in the world-map UI settings) for quick defences; with cricket mode on, press Enter to restart immediately.
 
 - Note: your save can be found through the `存档位置` (save location) shortcut provided in the `KingdomRushDove` folder.
-
-On the level select screen you can press `f2` to open the cricket fight configuration and decide whether to start cricket fight mode.
 
 ## Performance
 

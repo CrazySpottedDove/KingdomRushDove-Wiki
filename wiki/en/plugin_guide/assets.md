@@ -368,8 +368,8 @@ end
 
 -- Inside hook:init()
 do
-	merge_locales()
 	local i18n = require("i18n")
+	merge_locales(i18n.current_locale)
 	hook_utils.HOOK(i18n, "load_locale", hook.i18n.load_locale)
 end
 ```

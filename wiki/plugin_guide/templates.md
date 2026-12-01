@@ -14,11 +14,11 @@
 - `kr1/mage_towers.lua`: 存放高级法塔。
 - `kr1/barrack_towers.lua`: 存放高级兵营。
 - `kr1/foundamental_towers.lua`: 存放基础防御塔。
-- `kr1/heroes.lua`: 存放英雄。
-- `kr1/enemy.lua`: 存放敌人。
+- `kr1/heroes.lua`: 存放英雄模板的公共部分；各英雄的模板与动画也已拆分到 `kr1/heroes/<name>/` 模块中。
+- `kr1/enemies.lua`: 存放敌人。
 - `kr1/boss.lua`: 存放 boss。
 - `kr1/game_templates.lua`: 铁皮原版的模板存放模式，所有模板被一股脑地存放在这里。对于 Dove 版，这里存放了无逻辑性质的各种特效实体模板，各种关卡独占的特殊实体模板，以及各种还没来得及移动到以上文件分类的模板。
-- `kr1/hero_boss.lua`: 存放作为敌人的一些友方单位。由于一些历史性问题，这个文件一开始制作出来没有考虑持久使用，因此可维护性较差，在重构的 TODO list 中。
+- `kr1/generations/<gen>/`: 按代际存放关卡、模板、图鉴、地图动画与资源声明（`kr1`、`kr2`、`kr3`、`kr5`、`kr6`、`custom`）。
 
 如果不知道怎么写模板，可以直接进入这些文件进行阅读，了解模板的大致书写方法。
 
@@ -47,7 +47,7 @@ do
 end
 ```
 
-需要注意的是，dove 版通过独特的编译机制，对脚本的性能进行了优化。如果不使用上面的标准写法，可能导致插件定义的脚本跳过了编译过程，从而导致一些难以排查的问题。
+这里显式清理 `package.loaded`，是为了让 `entity_db:load()` 每次执行时都能重新运行插件的模板脚本；请不要省略。
 
 ### 编辑模板文件
 
@@ -101,7 +101,6 @@ tt.hero.level_stats.ranged_damage_max = {160, 190, 240, 270, 300, 360, 410, 470,
 游戏的脚本系统采用链式加载：
 
 - `all/scripts.lua` — 基础脚本，创建 `scripts` 表
-- `kr1/endless_scripts.lua` — 无尽模式脚本
 - `kr1/hero_scripts.lua` — 英雄脚本
 - `kr1/tower_scripts.lua` — 防御塔脚本
 - `kr1/boss_scripts.lua` — Boss 脚本

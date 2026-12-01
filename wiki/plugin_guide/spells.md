@@ -34,7 +34,7 @@ end
 ```lua
 local M = {}
 
-M.id = "spell_my_plugin"
+M.name = "spell_my_plugin"
 M.i18n = "POWER_MY_PLUGIN_SPELL"
 M.control = "power_my_plugin_spell_control"
 -- 法术的按钮图片纹理
@@ -51,24 +51,29 @@ M.name_style = {
 	shaders = {"p_outline", "p_glow"},
 	shader_margin = 16
 }
--- 局内引用的本体美术资源
-M.required_textures = {}
--- 局内引用的插件美术资源
-M.plugin_required_textures = {
-	["go_power_my_plugin_spell"] = {
-		use_bytecode = false,
-		path = "my_plugin/assets/images"
+-- 按场景声明资源，字段与对应 scene 的 required_* 一致（本体只读取 game 场景）
+M.resources = {
+	game = {
+		-- 局内引用的本体美术资源
+		required_textures = {},
+		-- 局内引用的插件美术资源
+		plugin_required_textures = {
+			["go_power_my_plugin_spell"] = {
+				use_bytecode = false,
+				path = "my_plugin/assets/images"
+			}
+		},
+		-- 局内引用的声音资源
+		required_sounds = {},
+		-- 局内引用的插件声音资源
+		plugin_required_sounds = {"my_plugin_spell_sounds"},
+		-- 局内引用的骨骼动画资源
+		required_exoskeletons = {},
+		-- 局内引用的插件骨骼动画资源
+		plugin_required_exoskeletons = {
+			["my_plugin_spell_exo"] = {path = "my_plugin/assets/exoskeletons"}
+		}
 	}
-}
--- 局内引用的声音资源
-M.required_sounds = {}
--- 局内引用的插件声音资源
-M.plugin_required_sounds = {"my_plugin_spell_sounds"}
--- 局内引用的骨骼动画资源
-M.required_exoskeletons = {}
--- 局内引用的插件骨骼动画资源
-M.plugin_required_exoskeletons = {
-	["my_plugin_spell_exo"] = {path = "my_plugin/assets/exoskeletons"}
 }
 
 return M
@@ -107,10 +112,11 @@ end
 
 ## 等级
 
-等级由火雨和援兵科技平均后计算，范围 1–6：
+等级由火雨和援兵科技平均后计算，并受关卡科技上限限制（本体记 `SPELLS.max_level = 6`）：
 
 ```lua
-level = clamp(1, 6, ceil((UP.levels.rain + UP.levels.reinforcements) / 2))
+local max_lvl = math.min(store.level.max_upgrade_level or UP.max_level or SPELLS.max_level, 6)
+level = clamp(1, max_lvl, math.ceil(UP.levels.rain + UP.levels.reinforcements) / 2)
 ```
 
 `M.apply(level)` 在 `UP:patch_templates` 之前执行，只改数值和开关，不重新注册模板：

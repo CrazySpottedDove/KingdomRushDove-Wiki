@@ -14,11 +14,11 @@ First, the template directory layout of Kingdom Rush Dove:
 - `kr1/mage_towers.lua`: advanced mage towers.
 - `kr1/barrack_towers.lua`: advanced barracks.
 - `kr1/foundamental_towers.lua`: basic towers.
-- `kr1/heroes.lua`: heroes.
-- `kr1/enemy.lua`: enemies.
+- `kr1/heroes.lua`: shared hero templates; each hero's templates and animations now also live in a `kr1/heroes/<name>/` module.
+- `kr1/enemies.lua`: enemies.
 - `kr1/boss.lua`: bosses.
 - `kr1/game_templates.lua`: the original Ironhide layout, where everything used to live. In Dove it holds logic-free effect templates, special entities exclusive to a level, and anything not yet moved to the files above.
-- `kr1/hero_boss.lua`: friendly units that appear as enemies. For historical reasons this file was never meant to be long-lived, so it is hard to maintain and is on the refactor TODO list.
+- `kr1/generations/<gen>/`: per-generation levels, templates, encyclopedia entries, map animations and resource declarations (`kr1`, `kr2`, `kr3`, `kr5`, `kr6`, `custom`).
 
 If you do not know how to write a template, read those files first to get a feel for the style.
 
@@ -47,7 +47,7 @@ do
 end
 ```
 
-Note that Dove optimises script performance with its own compilation mechanism. If you do not use the standard form above, scripts defined by your plugin may skip compilation, which leads to hard-to-diagnose problems.
+Clearing `package.loaded` explicitly here is what lets `entity_db:load()` re-run your plugin's template script on every load; do not omit it.
 
 ### Edit the template file
 
@@ -101,7 +101,6 @@ If tweaking numbers is not enough, it is time to write logic scripts. In Kingdom
 The script system loads in a chain:
 
 - `all/scripts.lua` — base scripts, creates the `scripts` table
-- `kr1/endless_scripts.lua` — endless mode scripts
 - `kr1/hero_scripts.lua` — hero scripts
 - `kr1/tower_scripts.lua` — tower scripts
 - `kr1/boss_scripts.lua` — boss scripts

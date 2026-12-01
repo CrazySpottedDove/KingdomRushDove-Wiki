@@ -207,7 +207,7 @@ async function toggleLike(id: number) {
     toggleUser()
     return
   }
-  const liked = auth.myLikes.has(id)
+  const liked = auth.myChallengeLikes.has(id)
   try {
     const resp = await fetch(`/challenges/${id}/like`, {
       method: liked ? 'DELETE' : 'POST',
@@ -219,8 +219,8 @@ async function toggleLike(id: number) {
       return
     }
     const data = await resp.json()
-    if (liked) auth.myLikes.delete(id)
-    else auth.myLikes.add(id)
+    if (liked) auth.myChallengeLikes.delete(id)
+    else auth.myChallengeLikes.add(id)
     const item = currentItems.value.find((x: any) => x.id === id)
     if (item) item.like_count = data.like_count
   } catch (e: any) {
@@ -365,7 +365,7 @@ onMounted(async () => {
               <span>💬 {{ c.comment_count || 0 }}</span>
             </div>
             <div class="card-actions">
-              <button class="btn btn-sm btn-like" :class="{ liked: auth.myLikes.has(c.id) }" @click="toggleLike(c.id)">{{ auth.myLikes.has(c.id) ? t('challenge.like.liked') : t('challenge.like.like') }}</button>
+              <button class="btn btn-sm btn-like" :class="{ liked: auth.myChallengeLikes.has(c.id) }" @click="toggleLike(c.id)">{{ auth.myChallengeLikes.has(c.id) ? t('challenge.like.liked') : t('challenge.like.like') }}</button>
               <button class="btn btn-sm" @click="openComments(c.id, c.title)">{{ t('challenge.btn.comments') }}</button>
               <button v-if="auth.isAdmin || auth.userAuth?.username === c.author" class="btn btn-sm btn-danger" @click="deleteChallenge(c.id)">{{ t('challenge.btn.delete') }}</button>
             </div>

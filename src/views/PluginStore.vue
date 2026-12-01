@@ -68,8 +68,6 @@ const devPlugins = ref<any[]>([])
 const devPluginsErr = ref('')
 const devPluginsLoading = ref(false)
 
-const notificationList = ref<any[]>([])
-const notificationLoading = ref(false)
 const collectionsList = ref<any[]>([])
 const collectionsFilter = ref('all')
 const collectionsLoading = ref(false)
@@ -93,7 +91,6 @@ const commentTextareaRef = ref<HTMLTextAreaElement | null>(null)
 
 const showCollectionModal = ref(false)
 const showCollectionsListModal = ref(false)
-const showNotificationsModal = ref(false)
 const showUserModal = ref(false)
 const showAdminModal = ref(false)
 const showDeleteModal = ref(false)
@@ -173,9 +170,6 @@ const encURI = (s: string) => encodeURIComponent(s)
 const fmtDate = (s: string | null | undefined) => s ? s.slice(0, 10) : '—'
 
 onMounted(() => {
-  auth.restoreSession('plugins').then(() => {
-    fetchPage()
-  })
   const w = window as any
   w.__setPage = (p: number) => { currentPage.value = p; fetchPage() }
   w.__toggleCategory = (cat: string) => { currentCategory.value = cat; currentPage.value = 1; fetchPage() }
@@ -423,7 +417,6 @@ function renderCardHtml(p: any): string {
 function closeModal(id: string) {
   if (id === 'collectionModal') showCollectionModal.value = false
   else if (id === 'collectionsListModal') showCollectionsListModal.value = false
-  else if (id === 'notificationsModal') showNotificationsModal.value = false
   else if (id === 'adminModal') showAdminModal.value = false
   else if (id === 'deleteModal') showDeleteModal.value = false
   else if (id === 'devPluginsModal') showDevPluginsModal.value = false
@@ -1092,58 +1085,6 @@ async function createCollectionFromEntries() {
   } catch (e: any) {
     collectionErr.value = t('common.network_error_detail_plain', { error: e.message })
   }
-}
-
-// ── Notifications ──
-async function openNotificationsModal() {
-  if (!auth.userAuth) {
-    toggleUser()
-    return
-  }
-  notificationLoading.value = true
-  notificationList.value = []
-  showNotificationsModal.value = true
-  try {
-    const resp = await fetch('/notifications', {
-      headers: auth.bearerHeaders() as Record<string, string>,
-    })
-    if (!resp.ok) {
-      notificationLoading.value = false
-      return
-    }
-    notificationList.value = await resp.json()
-    notificationLoading.value = false
-  } catch (_) {
-    notificationLoading.value = false
-  }
-}
-
-async function markAllNotificationsRead() {
-  if (!auth.userAuth) return
-  await fetch('/notifications/read_all', {
-    method: 'PUT',
-    headers: auth.bearerHeaders() as Record<string, string>,
-  })
-  openNotificationsModal()
-}
-
-async function openNotificationSettings() {
-  if (!auth.userAuth) return
-  const resp = await fetch('/notifications/settings', {
-    headers: auth.bearerHeaders() as Record<string, string>,
-  })
-  if (!resp.ok) {
-    alert(t('store.notif_load_failed'))
-    return
-  }
-  const s = await resp.json()
-  const reply = confirm(t('store.notif_reply_confirm', { state: s.reply_notifications ? t('store.notif.on') : t('store.notif.off') }))
-  await fetch('/notifications/settings', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...auth.bearerHeaders() } as Record<string, string>,
-    body: JSON.stringify({ reply_notifications: reply }),
-  })
-  alert(t('store.notif_updated'))
 }
 
 // ── Drop zones init ──
@@ -2129,9 +2070,6 @@ watch(
         >
           📚 {{ t('store.tab.plaza') }}
         </button>
-        <button class="btn" @click="openNotificationsModal()">
-          🔔 {{ t('store.tab.notifications') }}
-        </button>
         <a
           class="btn btn-me"
           id="myProfileBtn"
@@ -2541,48 +2479,6 @@ watch(
                 @click="deleteCollection(c.id, c.name)"
               >{{ t('challenge.btn.delete') }}</button>
             </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Notifications modal -->
-    <div
-      class="modal-backdrop"
-      :class="{ show: showNotificationsModal }"
-      id="notificationsModal"
-      @click="onBackdropClick($event, 'notificationsModal')"
-    >
-      <div class="modal">
-        <div class="modal-header">
-          <h3>{{ t('store.notif.title') }}</h3>
-          <button class="modal-close" @click="closeModal('notificationsModal')">×</button>
-        </div>
-        <div
-          style="
-            display: flex;
-            gap: 8px;
-            margin-bottom: 10px;
-            flex-wrap: wrap;
-          "
-        >
-          <button class="btn-sm" @click="markAllNotificationsRead()">{{ t('store.notif.mark_all') }}</button>
-          <button class="btn-sm" @click="openNotificationSettings()">{{ t('store.notif.settings') }}</button>
-        </div>
-        <div
-          id="notificationsContent"
-          style="max-height: 55vh; overflow: auto"
-        >
-          <div v-if="notificationLoading" style="padding:12px;color:var(--text-dim)">{{ t('common.loading') }}</div>
-          <div v-else-if="notificationList.length === 0" style="padding:12px;color:var(--text-dim)">{{ t('store.notif.empty') }}</div>
-          <div
-            v-for="n in notificationList"
-            :key="n.id"
-            :style="{ border: '1px solid var(--border)', borderRadius: '8px', padding: '10px', marginBottom: '8px', opacity: n.is_read ? '.75' : '' }"
-          >
-            <div style="font-weight:700;color:#fff">{{ escHtml(n.title) }}</div>
-            <div style="font-size:.85rem;color:var(--text-dim);margin:4px 0">{{ escHtml(n.content) }}</div>
-            <div style="font-size:.75rem;color:var(--text-dim)">{{ escHtml(n.created_at) }}</div>
           </div>
         </div>
       </div>

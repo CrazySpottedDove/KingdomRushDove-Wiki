@@ -10,7 +10,8 @@ export interface UserAuth {
 export const useAuthStore = defineStore('auth', () => {
   const userAuth = ref<UserAuth | null>(null)
   const adminToken = ref<string | null>(null)
-  const myLikes = ref<Set<number | string>>(new Set())
+  const myLikes = ref<Set<string>>(new Set())
+  const myChallengeLikes = ref<Set<number>>(new Set())
   const myFollows = ref<Set<string>>(new Set())
   const myCollectionFollows = ref<Set<number>>(new Set())
   const myFollowedDevs = ref<Set<string>>(new Set())
@@ -40,14 +41,18 @@ export const useAuthStore = defineStore('auth', () => {
         headers: bearerHeaders(),
       }).catch(() => {})
     }
+    resetUserSession()
+    clearAdminToken()
+  }
+
+  function resetUserSession() {
     userAuth.value = null
-    adminToken.value = null
     myLikes.value = new Set()
+    myChallengeLikes.value = new Set()
     myFollows.value = new Set()
     myCollectionFollows.value = new Set()
     myFollowedDevs.value = new Set()
     deleteCookie('krd_user')
-    deleteCookie('krd_admin')
   }
 
   function setAdminToken(token: string) {
@@ -60,19 +65,40 @@ export const useAuthStore = defineStore('auth', () => {
     deleteCookie('krd_admin')
   }
 
-  async function loadUserReactionState(token: string): Promise<boolean> {
+  function readSavedUser(): UserAuth | null {
     try {
-      const [likesResp, followsResp] = await Promise.all([
-        fetch('/plugins/my_likes', {
-          headers: { Authorization: 'Bearer ' + token },
-        }),
-        fetch('/plugins/my_follows', {
-          headers: { Authorization: 'Bearer ' + token },
-        }),
+      const saved = JSON.parse(getCookie('krd_user') ?? 'null')
+      return typeof saved?.username === 'string' && typeof saved?.token === 'string' ? saved : null
+    } catch {
+      return null
+    }
+  }
+
+  function isCurrentToken(token: string) {
+    return (userAuth.value?.token ?? readSavedUser()?.token) === token
+  }
+
+  function checkReactionResponses(token: string, responses: Response[]) {
+    if (!isCurrentToken(token)) return false
+    if (responses.some(response => response.status === 401)) {
+      resetUserSession()
+      return false
+    }
+    return responses.every(response => response.ok)
+  }
+
+  async function loadUserReactionState(token: string): Promise<boolean> {
+    const headers = { Authorization: 'Bearer ' + token }
+    try {
+      const responses = await Promise.all([
+        fetch('/plugins/my_likes', { headers }),
+        fetch('/plugins/my_follows', { headers }),
       ])
-      if (!likesResp.ok || !followsResp.ok) return false
-      myLikes.value = new Set(await likesResp.json())
-      myFollows.value = new Set(await followsResp.json())
+      if (!checkReactionResponses(token, responses)) return false
+      const [likes, follows] = await Promise.all(responses.map(response => response.json()))
+      if (!isCurrentToken(token)) return false
+      myLikes.value = new Set(likes)
+      myFollows.value = new Set(follows)
       return true
     } catch {
       return false
@@ -80,37 +106,28 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function loadDevReactionState(token: string): Promise<boolean> {
+    const loadReactions = loadUserReactionState(token)
     try {
-      const [likesResp, followsResp, devFollowsResp] = await Promise.all([
-        fetch('/plugins/my_likes', {
-          headers: { Authorization: 'Bearer ' + token },
-        }),
-        fetch('/plugins/my_follows', {
-          headers: { Authorization: 'Bearer ' + token },
-        }),
-        fetch('/developers/my_follows', {
-          headers: { Authorization: 'Bearer ' + token },
-        }),
-      ])
-      if (!likesResp.ok || !followsResp.ok) return false
-      myLikes.value = new Set(await likesResp.json())
-      myFollows.value = new Set(await followsResp.json())
-      if (devFollowsResp.ok) {
-        myFollowedDevs.value = new Set(await devFollowsResp.json())
+      const response = await fetch('/developers/my_follows', {
+        headers: { Authorization: 'Bearer ' + token },
+      })
+      if (response.ok) {
+        const follows = await response.json()
+        if (isCurrentToken(token)) myFollowedDevs.value = new Set(follows)
       }
-      return true
-    } catch {
-      return false
-    }
+    } catch { /* Plugin reactions can still load independently. */ }
+    return loadReactions
   }
 
   async function loadChallengeLikes(token: string): Promise<boolean> {
     try {
-      const resp = await fetch('/challenges/my_likes', {
+      const response = await fetch('/challenges/my_likes', {
         headers: { Authorization: 'Bearer ' + token },
       })
-      if (!resp.ok) return false
-      myLikes.value = new Set(await resp.json())
+      if (!checkReactionResponses(token, [response])) return false
+      const likes = await response.json()
+      if (!isCurrentToken(token)) return false
+      myChallengeLikes.value = new Set(likes)
       return true
     } catch {
       return false
@@ -118,31 +135,18 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function restoreSession(type: 'plugins' | 'challenges' | 'developer' = 'plugins') {
-    const savedUser = getCookie('krd_user')
-    if (savedUser) {
-      try {
-        const parsed = JSON.parse(savedUser)
-        let ok = false
-        if (type === 'challenges') {
-          ok = await loadChallengeLikes(parsed.token)
-        } else if (type === 'developer') {
-          ok = await loadDevReactionState(parsed.token)
-        } else {
-          ok = await loadUserReactionState(parsed.token)
-        }
-        if (ok) {
-          userAuth.value = { username: parsed.username, token: parsed.token }
-        } else {
-          deleteCookie('krd_user')
-        }
-      } catch {
-        deleteCookie('krd_user')
-      }
-    }
-
     const savedAdmin = getCookie('krd_admin')
-    if (savedAdmin) {
-      adminToken.value = savedAdmin
+    if (savedAdmin) adminToken.value = savedAdmin
+
+    const savedUser = readSavedUser()
+    if (!savedUser) return
+    const load = {
+      plugins: loadUserReactionState,
+      challenges: loadChallengeLikes,
+      developer: loadDevReactionState,
+    }[type]
+    if (await load(savedUser.token) && isCurrentToken(savedUser.token) && !userAuth.value) {
+      userAuth.value = savedUser
     }
   }
 
@@ -150,6 +154,7 @@ export const useAuthStore = defineStore('auth', () => {
     userAuth,
     adminToken,
     myLikes,
+    myChallengeLikes,
     myFollows,
     myCollectionFollows,
     myFollowedDevs,

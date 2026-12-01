@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import NotificationCenter from './NotificationCenter.vue'
 import { useAuthStore } from '../stores/auth'
 import { useI18n, type Locale } from '../i18n'
 
@@ -12,7 +13,7 @@ function onLocaleChange(e: Event) {
 }
 
 onMounted(async () => {
-  await auth.restoreSession()
+  void auth.restoreSession()
   try {
     const res = await fetch('/api/visits')
     if (!res.ok) return
@@ -38,6 +39,7 @@ onMounted(async () => {
       <select class="locale-switch" :value="locale" :aria-label="t('nav.language')" :title="t('nav.language')" @change="onLocaleChange">
         <option v-for="l in locales" :key="l.value" :value="l.value">{{ l.label }}</option>
       </select>
+      <NotificationCenter />
       <div class="visit-count" style="float:right;margin-left:12px;font-size:0.85rem;color:var(--muted);">
         {{ t('nav.visits', { count: visitCount }) }}
       </div>

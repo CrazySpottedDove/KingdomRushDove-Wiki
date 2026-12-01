@@ -2,7 +2,8 @@
 
 :root {
     --bg: #1a1b1e;
-    --surface: #25262b;
+    --surface-solid: #25262b;
+    --surface: var(--surface-solid);
     --border: #373a40;
     --accent: #4dabf7;
     --accent2: #69db7c;

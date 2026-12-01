@@ -31,6 +31,12 @@ const LEVEL_NAMES = computed(() => [t('dev.level.1'), t('dev.level.2'), t('dev.l
 
 const targetUser = computed(() => route.params.username as string)
 const devData = ref<DevData | null>(null)
+const bannerUrl = computed(() => {
+  const profile = devData.value
+  return profile && profile.username === targetUser.value && profile.banner_filename
+    ? `/api/users/${encodeURIComponent(profile.username)}/banner`
+    : ''
+})
 const loading = ref(true)
 const notFound = ref(false)
 
@@ -300,8 +306,8 @@ watch(targetUser, (_, __, onCleanup) => {
 </script>
 
 <template>
-  <div id="pageBackground" class="page-background">
-    <div id="pageBgImage" class="page-background-image" :style="devData?.banner_filename ? { backgroundImage: `url('/api/users/${encodeURIComponent(devData.username)}/banner')` } : {}"></div>
+  <div id="pageBackground" class="page-background" :class="{ 'has-banner': bannerUrl }">
+    <div v-if="bannerUrl" id="pageBgImage" class="page-background-image" :style="{ backgroundImage: `url('${bannerUrl}')` }"></div>
     <div class="page-background-overlay"></div>
   </div>
 
@@ -314,7 +320,7 @@ watch(targetUser, (_, __, onCleanup) => {
       <router-link to="/plugins" class="btn btn-primary" style="margin-top:16px;display:inline-block">← {{ t('dev.back_to_store') }}</router-link>
     </div>
 
-    <div v-else-if="devData" class="profile-content" :key="targetUser">
+    <div v-else-if="devData" class="profile-content" :class="{ 'has-banner': bannerUrl }" :key="targetUser">
       <div class="profile-header">
         <div class="profile-avatar" id="profileAvatar" :class="{ 'can-edit': isOwnProfile }" @click="isOwnProfile && editAvatar()">
           <template v-if="devData.avatar_filename">
@@ -390,7 +396,7 @@ watch(targetUser, (_, __, onCleanup) => {
             </div>
             <div v-if="!editingBio" class="bio-content" :class="{ empty: !devData.bio_md || !devData.bio_md.trim() }" v-html="devData.bio_md && devData.bio_md.trim() ? mdToHtml(devData.bio_md) : t('dev.no_bio')"></div>
             <div v-else class="bio-editor" style="display:block">
-              <textarea id="bioTextarea" v-model="bioText" :placeholder="t('dev.bio_placeholder')" style="width:100%;box-sizing:border-box;min-height:140px;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:10px 12px;font-family:inherit;font-size:0.88rem;outline:none;line-height:1.65"></textarea>
+              <textarea id="bioTextarea" v-model="bioText" :placeholder="t('dev.bio_placeholder')" style="width:100%;box-sizing:border-box;min-height:140px;resize:vertical;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:10px 12px;font-family:inherit;font-size:0.88rem;outline:none;line-height:1.65"></textarea>
               <p class="bio-editor-hint">{{ t('dev.bio_hint') }}</p>
               <div class="bio-actions">
                 <span id="bioStatus" style="font-size:0.8rem;flex:1">{{ bioStatus }}</span>
@@ -429,7 +435,7 @@ watch(targetUser, (_, __, onCleanup) => {
       <PluginCatalog ref="catalog" :author="targetUser" :selectable="manageMode && !!isOwnProfile"
         v-model:selected="selectedPlugins" :cover-revisions="coverRevisions" @need-login="showLogin = true">
         <template v-if="manageMode && isOwnProfile" #manage>
-          <div id="manageToolbar" style="background:#1a1b20;border:1px solid var(--border);border-radius:8px;padding:12px;margin-bottom:16px">
+          <div id="manageToolbar" class="manage-toolbar">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button class="btn-sm" style="border-color:#4a9eff" @click="selectAllPlugins">{{ t('store.admin.select_all') }}</button>
               <button class="btn-sm" style="border-color:#666" @click="deselectAllPlugins">{{ t('dev.deselect') }}</button>
@@ -467,6 +473,21 @@ watch(targetUser, (_, __, onCleanup) => {
 :global(#app:has(> .developer-page)) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .developer-page { width: 100%; max-width: none; min-width: 0; min-height: 0; }
 .profile-content { height: 100%; display: flex; flex-direction: column; }
+.profile-content.has-banner {
+  --surface: color-mix(in srgb, var(--surface-solid) 70%, transparent);
+  --accent: #7bc5ff;
+  --text-dim: #b8bec8;
+}
+.profile-content.has-banner :deep(.card-cover-placeholder) {
+  background-color: color-mix(in srgb, var(--code-bg) 48%, transparent);
+}
+.profile-content.has-banner :deep(.catalog-tools input[type="search"]),
+.profile-content.has-banner :is(.bio-editor textarea, .manage-toolbar) {
+  background-color: color-mix(in srgb, var(--bg) 78%, transparent);
+}
+.profile-content.has-banner :deep(.sidebar-content.open) {
+  background-color: color-mix(in srgb, var(--surface-solid) 94%, transparent);
+}
 .profile-more { margin-bottom: 6px; }
 .profile-more summary { width: fit-content; cursor: pointer; color: var(--accent); }
 .profile-more-content { overflow: auto; overscroll-behavior: contain; max-height: 29dvh; padding: 6px 8px; padding-inline-end: max(8px, var(--scrollbar-overlay-inset)); }
@@ -481,8 +502,11 @@ watch(targetUser, (_, __, onCleanup) => {
   .profile-username { margin-bottom: 0; }
 }
 .page-background { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; background: var(--bg); }
-.page-background-image { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-size: cover; background-position: center; background-repeat: no-repeat; opacity: 0.35; filter: blur(2px); }
+.page-background-image { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .82; filter: brightness(.6); }
 .page-background-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to bottom, rgba(13,17,23,0.5) 0%, rgba(13,17,23,0.8) 50%, rgba(13,17,23,0.95) 100%); }
+.page-background.has-banner .page-background-overlay {
+  background: linear-gradient(to bottom, rgb(13 17 23 / 50%), rgb(13 17 23 / 48%) 50%, rgb(13 17 23 / 58%));
+}
 .banner-edit-inline { margin-bottom: 12px; display: flex; justify-content: flex-end; }
 .profile-header { display: flex; align-items: flex-start; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--border); margin-bottom: 6px; flex-wrap: wrap; }
 .profile-avatar { width: 80px; height: 80px; border-radius: 50%; background: var(--surface); border: 2px solid var(--border); overflow: hidden; flex-shrink: 0; position: relative; }
@@ -524,6 +548,8 @@ watch(targetUser, (_, __, onCleanup) => {
 .bio-content { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; line-height: 1.75; font-size: 0.9rem; min-height: 60px; }
 .bio-content.empty { color: var(--text-dim); font-style: italic; }
 .bio-editor { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.bio-editor textarea { background: var(--bg); }
+.manage-toolbar { background: #1a1b20; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
 .bio-editor-hint { font-size: 0.78rem; color: var(--text-dim); margin-top: 6px; }
 .bio-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .btn-sm { padding: 3px 9px; font-size: 0.78rem; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); color: var(--text-dim); cursor: pointer; font-family: inherit; transition: all .15s; text-decoration: none; display: inline-block; }

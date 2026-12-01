@@ -47,7 +47,7 @@ onMounted(async () => {
 
 <template>
   <nav class="site-nav" :aria-label="t('nav.menu')" @keydown.esc="closeMenuWithKeyboard">
-    <div class="site-nav-inner" :class="{ 'full-width': route.name === 'plugins' || route.name === 'pluginDetail' || route.name === 'developer' || route.name === 'wiki' || route.name === 'wikiSub' }">
+    <div class="site-nav-inner">
       <router-link class="site-nav-brand" to="/" @click="menuOpen = false">🏰 KRDove</router-link>
       <button ref="menuButton" type="button" class="menu-button" aria-controls="site-nav-links" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
         {{ t('nav.menu') }} <span aria-hidden="true">{{ menuOpen ? '▴' : '▾' }}</span>
@@ -89,11 +89,8 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   position: relative;
-  max-width: 1680px;
   min-height: 54px;
-  margin: auto;
 }
-.site-nav-inner.full-width { max-width: none; }
 .site-nav-brand { color: #fff; font-size: .95rem; font-weight: 700; white-space: nowrap; padding-right: 8px; }
 .site-nav-brand:hover { color: var(--accent); text-decoration: none; }
 .site-nav-links, .nav-tools { display: flex; align-items: center; gap: 4px; }

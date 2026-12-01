@@ -16,7 +16,7 @@ watchPostEffect(() => {
 </script>
 
 <template>
-  <dialog ref="dialog" :aria-labelledby="titleId" @cancel.prevent="emit('close')" @click.self="emit('close')">
+  <dialog ref="dialog" :aria-labelledby="titleId" @keydown.esc.stop @cancel.prevent="emit('close')" @click.self="emit('close')">
     <div v-if="open" class="dialog-content">
       <div class="dialog-heading">
         <h2 :id="titleId">{{ title }}</h2>

@@ -28,6 +28,7 @@ let dismissTimer: ReturnType<typeof setTimeout> | undefined
 let interval: ReturnType<typeof setInterval> | undefined
 let countRequest: AbortController | undefined
 let panelRequest: AbortController | undefined
+let listedCount: number | undefined
 
 async function request(path: string, options: RequestInit = {}) {
   const headers = { ...auth.bearerHeaders(), ...options.headers }
@@ -50,6 +51,9 @@ async function refreshUnread() {
       dismissTimer = setTimeout(() => { announcement.value = '' }, 7000)
     }
     unread.value = count
+    if (open.value && view.value === 'list' && !busy.value && listedCount !== count) {
+      void run(loadItems, 'store.notif.list_failed')
+    }
   } catch {
     // Keep the last count until the next successful refresh.
   } finally {
@@ -84,6 +88,7 @@ onUnmounted(() => {
 
 function close() {
   open.value = false
+  listedCount = undefined
   announcement.value = ''
   clearTimeout(dismissTimer)
   panelRequest?.abort()
@@ -111,9 +116,13 @@ async function run(action: (signal: AbortSignal) => Promise<void>, failure: Mess
 }
 
 async function loadItems(signal: AbortSignal) {
+  const count = unread.value
   const response = await request('/notifications', { signal })
   const data: Notification[] = await response.json()
-  if (!signal.aborted) items.value = data
+  if (!signal.aborted) {
+    items.value = data
+    listedCount = count
+  }
 }
 
 function openList() {
@@ -133,7 +142,11 @@ function markAll() {
     unread.value = 0
     items.value = items.value.map(item => ({ ...item, is_read: true }))
     refreshUnread()
-    await loadItems(signal)
+    try {
+      await loadItems(signal)
+    } catch {
+      if (!signal.aborted) error.value = 'store.notif.list_failed'
+    }
   }, 'store.notif.mark_failed')
 }
 

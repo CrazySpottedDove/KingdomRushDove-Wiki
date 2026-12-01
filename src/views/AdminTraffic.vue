@@ -115,6 +115,7 @@ const interfaceDescriptions: Record<string, MessageKey> = {
   '/history': 'traffic.route./history',
   '/commits_history': 'traffic.route./commits_history',
   '/notifications': 'traffic.route./notifications',
+  '/api/notifications/unread': 'traffic.route./api/notifications/unread',
   '/notifications/read_all': 'traffic.route./notifications/read_all',
   '/notifications/settings': 'traffic.route./notifications/settings',
   '/api/assets/list': 'traffic.route./api/assets/list',

@@ -329,6 +329,7 @@ export const zhCN = {
   'traffic.route./developer/{username}': '开发者主页',
   'traffic.route./history': '更新历史页面',
   'traffic.route./commits_history': '更新历史 API',
+  'traffic.route./api/notifications/unread': '未读消息计数',
   'traffic.route./notifications': '通知列表',
   'traffic.route./notifications/read_all': '已读全部通知',
   'traffic.route./notifications/settings': '通知设置',

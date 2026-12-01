@@ -328,6 +328,7 @@ export const en: Record<MessageKey, string> = {
   'traffic.route./developer/{username}': 'Developer profile',
   'traffic.route./history': 'Commit history page',
   'traffic.route./commits_history': 'Commit history API',
+  'traffic.route./api/notifications/unread': 'Unread message count',
   'traffic.route./notifications': 'Notification list',
   'traffic.route./notifications/read_all': 'Mark all notifications read',
   'traffic.route./notifications/settings': 'Notification settings',

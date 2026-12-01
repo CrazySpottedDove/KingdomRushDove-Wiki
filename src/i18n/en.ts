@@ -96,6 +96,9 @@ export const en: Record<MessageKey, string> = {
   'history.no_message': 'No commit message',
   'history.pagination': 'History pagination',
   'history.diff': 'Git diff',
+  'history.diff_files': 'Changed files',
+  'history.diff_json': 'Raw JSON',
+  'history.diff_more_lines': 'Show more lines',
   'history.diff_limit': 'This diff is large. Showing the first 512 KiB.',
   'history.diff_empty': 'This commit has no file changes.',
 

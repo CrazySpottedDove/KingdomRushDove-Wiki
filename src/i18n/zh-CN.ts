@@ -97,6 +97,9 @@ export const zhCN = {
   'history.no_message': '无提交说明',
   'history.pagination': '历史分页',
   'history.diff': 'Git diff',
+  'history.diff_files': '变更文件',
+  'history.diff_json': '原始 JSON',
+  'history.diff_more_lines': '显示更多行',
   'history.diff_limit': '差异过大，仅显示前 512 KiB。',
   'history.diff_empty': '此提交没有文件差异。',
 

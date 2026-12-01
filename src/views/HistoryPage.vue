@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { t } from '../i18n'
 import SiteDialog from '../components/SiteDialog.vue'
+import CommitDiffPreview from './CommitDiffPreview.vue'
 
 interface Commit {
   hash: string
@@ -16,6 +17,7 @@ type Branch = typeof branches[number]
 const branch = ref<Branch>('master')
 const PER_PAGE = 30
 const VISIBLE_PAGES = 7
+const COMPACT_PAGES = 3
 const list = ref<Commit[]>([])
 const totalPages = ref(1)
 const loading = ref(true)
@@ -27,23 +29,14 @@ const diffFailed = ref(false)
 let pendingLoad: AbortController | undefined
 let pendingDiff: AbortController | undefined
 
+function pageWindowStart(size: number) {
+  return Math.max(1, Math.min(page.value - Math.floor(size / 2), totalPages.value - size + 1))
+}
+
+const compactStart = computed(() => pageWindowStart(COMPACT_PAGES))
 const pageButtons = computed(() => {
-  const total = totalPages.value
-  if (total <= 1) return [1]
-  const buttons: (number | string)[] = []
-  let start = Math.max(1, page.value - Math.floor(VISIBLE_PAGES / 2))
-  let end = Math.min(total, start + VISIBLE_PAGES - 1)
-  if (end - start < VISIBLE_PAGES - 1) start = Math.max(1, end - VISIBLE_PAGES + 1)
-  if (start > 1) {
-    buttons.push(1)
-    if (start > 2) buttons.push('...')
-  }
-  for (let i = start; i <= end; i++) buttons.push(i)
-  if (end < total) {
-    if (end < total - 1) buttons.push('...')
-    buttons.push(total)
-  }
-  return buttons
+  const start = pageWindowStart(VISIBLE_PAGES)
+  return Array.from({ length: Math.min(totalPages.value, VISIBLE_PAGES) }, (_, i) => start + i)
 })
 
 async function load() {
@@ -94,6 +87,10 @@ function jumpTo(event: Event) {
   input.value = String(page.value)
 }
 
+function diffUrl(commit: Commit) {
+  return `/commits_history/${encodeURIComponent(commit.hash)}/diff?branch=${branch.value}`
+}
+
 async function openDiff(commit: Commit) {
   pendingDiff?.abort()
   const request = new AbortController()
@@ -102,7 +99,7 @@ async function openDiff(commit: Commit) {
   diff.value = null
   diffFailed.value = false
   try {
-    const res = await fetch(`/commits_history/${encodeURIComponent(commit.hash)}/diff?branch=${branch.value}`, { signal: request.signal })
+    const res = await fetch(diffUrl(commit), { signal: request.signal })
     if (!res.ok) throw new Error(String(res.status))
     const result = await res.json()
     if (!request.signal.aborted) diff.value = result
@@ -158,12 +155,10 @@ onUnmounted(() => {
     <nav class="pagination" :aria-label="t('history.pagination')">
       <button class="btn" :disabled="page <= 1" @click="goTo(page - 1)">‹ {{ t('common.prev') }}</button>
       <div class="page-nums">
-        <template v-for="(p, index) in pageButtons" :key="index">
-          <span v-if="typeof p === 'string'" class="page-gap" aria-hidden="true">…</span>
-          <button v-else class="btn" :class="{ distant: Math.abs(p - page) > 1 }"
-            :aria-current="p === page ? 'page' : undefined" :aria-label="t('common.page', { page: p })"
-            @click="goTo(p)">{{ p }}</button>
-        </template>
+        <button v-for="p in pageButtons" :key="p" class="btn"
+          :class="{ 'wide-only': p < compactStart || p >= compactStart + COMPACT_PAGES }"
+          :aria-current="p === page ? 'page' : undefined" :aria-label="t('common.page', { page: p })"
+          @click="goTo(p)">{{ p }}</button>
       </div>
       <button class="btn" :disabled="page >= totalPages" @click="goTo(page + 1)">{{ t('common.next') }} ›</button>
       <div class="jump-wrap">
@@ -176,7 +171,10 @@ onUnmounted(() => {
 
     <SiteDialog class="diff-dialog" :open="!!selected" :title="t('history.diff')" @close="closeDiff">
       <template v-if="selected">
-        <p class="diff-commit"><code class="commit-hash">{{ selected.hash.slice(0, 8) }}</code>{{ selected.message }}</p>
+        <div class="diff-toolbar">
+          <p class="diff-commit"><code class="commit-hash">{{ selected.hash.slice(0, 8) }}</code>{{ selected.message }}</p>
+          <a v-if="diff" class="diff-source" :href="diffUrl(selected)" target="_blank" rel="noopener">{{ t('history.diff_json') }} ↗</a>
+        </div>
         <div v-if="diffFailed" class="load-error" role="alert">
           {{ t('common.load_failed') }}
           <button class="btn" @click="openDiff(selected)">{{ t('common.retry') }}</button>
@@ -184,7 +182,7 @@ onUnmounted(() => {
         <div v-else-if="!diff" class="status" role="status">{{ t('common.loading') }}</div>
         <template v-else>
           <p v-if="diff.truncated" class="diff-limit">{{ t('history.diff_limit') }}</p>
-          <pre v-if="diff.diff" class="diff-code" tabindex="0" :aria-label="t('history.diff')"><code>{{ diff.diff }}</code></pre>
+          <CommitDiffPreview v-if="diff.diff" :patch="diff.diff" />
           <p v-else class="status">{{ t('history.diff_empty') }}</p>
         </template>
       </template>
@@ -254,16 +252,14 @@ onUnmounted(() => {
 .diff-label { grid-column: 2; grid-row: 1 / span 2; color: var(--accent); font-size: .8rem; white-space: nowrap; }
 .diff-label span { display: inline-block; transition: transform .18s ease; }
 .commit:focus-visible,
-.history-list:focus-visible,
-.diff-code:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.history-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (hover: hover) {
   .commit:hover { background: #292f38; border-color: var(--accent); transform: translateY(-2px); }
   .commit:hover .diff-label span { transform: translate(2px, -2px); }
 }
-@media (min-width: 1000px) {
-  .commit { grid-template-columns: minmax(0, 1fr) minmax(0, min(45%, 350px)) auto; }
-  .commit-meta { grid-column: 2; justify-content: end; }
-  .diff-label { grid-column: 3; grid-row: 1; min-width: 52px; text-align: end; }
+@media (min-width: 920px) {
+  .commit-list { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }
+  .commit { min-height: 84px; height: 100%; align-content: center; padding: 12px 16px; }
 }
 
 .pagination {
@@ -277,11 +273,11 @@ onUnmounted(() => {
 }
 .page-nums, .jump-wrap { display: flex; align-items: center; gap: 6px; }
 .page-nums .btn { min-width: 36px; padding-inline: 6px; }
-.page-gap, .page-info { color: var(--text-dim); }
+.page-info { color: var(--text-dim); }
 .jump-wrap { font-size: .85rem; }
 #jump-input { width: 64px; text-align: center; padding-inline: 4px; }
 @media (max-width: 760px) {
-  .page-nums .distant, .page-gap { display: none; }
+  .page-nums .wide-only { display: none; }
   .pagination .btn { padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -292,17 +288,9 @@ onUnmounted(() => {
 .load-error { color: var(--danger); }
 .load-error .btn { margin-inline-start: 6px; }
 .diff-dialog { width: min(100% - 24px, 1480px); }
-.diff-commit { display: flex; flex-wrap: wrap; gap: 6px 10px; overflow-wrap: anywhere; }
+.diff-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; margin-bottom: 12px; }
+.diff-commit { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.diff-commit .commit-hash { margin-inline-end: 9px; white-space: nowrap; }
+.diff-source { font-size: .83rem; white-space: nowrap; }
 .diff-limit { color: var(--warn); }
-.diff-code {
-  max-height: 70dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: var(--code-bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 12px;
-  font: .85rem/1.5 "Fira Code", Consolas, monospace;
-  tab-size: 4;
-}
 </style>

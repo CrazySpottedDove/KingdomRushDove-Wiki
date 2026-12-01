@@ -63,6 +63,7 @@ export const zhCN = {
   'nav.palette.ember': '暖砂',
   'nav.palette.mono': '墨黑',
   'nav.palette.light': '素白',
+  'nav.palette.sakura': '樱花',
 
   // ── 首页 ─────────────────────────────────
   'home.index.title': '索引',

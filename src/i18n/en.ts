@@ -60,6 +60,7 @@ export const en: Record<MessageKey, string> = {
   'nav.palette.ember': 'Sand',
   'nav.palette.mono': 'Mono',
   'nav.palette.light': 'Light',
+  'nav.palette.sakura': 'Sakura',
 
   // ── Home ─────────────────────────────────
   'home.index.title': 'Index',

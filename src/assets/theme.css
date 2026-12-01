@@ -94,6 +94,35 @@
     --scrollbar-thumb: #7a6d5c;
 }
 
+/* 樱花：深梅底 + 樱粉点缀 */
+:root[data-palette="sakura"] {
+    --bg: #1d161a;
+    --surface-solid: #2a1f25;
+    --border: #4a3741;
+    --accent: #f4a6c0;
+    --accent-hover: #ffc4d6;
+    --banner-accent: #ffc4d6;
+    --profile-overlay: #150f13;
+    --accent2: #c9a7eb;
+    --warn: #f0b37e;
+    --danger: #ff6b81;
+    --text: #e8d8de;
+    --text-dim: #b9a3ac;
+    --text-strong: #ffffff;
+    --code-bg: #150f13;
+    --surface-striped: #241a20;
+    --surface-hover: #352630;
+    --surface-inset: #20171c;
+    --field-deep: #120d10;
+    --accent-tint: #4a2637;
+    --warn-tint: #3a2a1a;
+    --danger-tint: #3d1520;
+    --success-tint: #1f2a22;
+    --scrollbar-thumb: #8b6a78;
+    --on-accent: #000000;
+    --code-inline: #ffb3c4;
+}
+
 /* 墨黑：纯粹的黑白灰配色 */
 :root[data-palette="mono"] {
     --bg: #0e0e10;

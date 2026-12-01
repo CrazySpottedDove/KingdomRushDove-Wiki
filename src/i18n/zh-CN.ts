@@ -534,6 +534,7 @@ export const zhCN = {
   'store.upload.cover_label': '封面图（可选，≤2MB，800 x 450，jpg/png/webp）',
   'store.upload.cover_preview': '封面预览',
   'store.upload.submit': '上传',
+  'store.install_help': '安装说明',
   'store.help.pkg': '插件包顶层应包含 <code>config.lua</code> 和 <code>$entry.lua</code>。同一 entry 会覆盖旧版本（仅限本人）。',
   'store.help.install': '下载后放到 <code>存档目录/plugins</code> 目录并解压即完成安装。请注意，应保证可以找到 <code>存档目录/plugins/$entry/config.lua</code>，否则插件无法被识别！',
   'store.help.recommend': '如非必要，建议使用游戏内置的插件商店进行下载。内置的插件商店能够自行完成插件安装，并允许玩家删除、检查更新。',

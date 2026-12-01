@@ -22,6 +22,8 @@ const publishStatus = ref('')
 const publishStatusColor = ref('')
 
 const showUserModal = ref(false)
+const showPublish = ref(false)
+const publishVisible = computed(() => showPublish.value && auth.isLoggedIn)
 const showAdminModal = ref(false)
 const adminTokenInput = ref('')
 const adminErr = ref('')
@@ -92,6 +94,7 @@ function onSearch() {
 
 function toggleUser() {
   if (auth.isLoggedIn) {
+    showPublish.value = false
     auth.clearUserAuth()
     fetchPage()
     return
@@ -135,9 +138,19 @@ async function confirmAdmin() {
   }
 }
 
+function closeLogin() {
+  showUserModal.value = false
+  if (!auth.isLoggedIn) showPublish.value = false
+}
+
 async function onAuthenticated(user: UserAuth) {
   await auth.loadChallengeLikes(user.token)
   fetchPage()
+}
+
+function togglePublish() {
+  showPublish.value = !publishVisible.value
+  if (!auth.isLoggedIn) showUserModal.value = true
 }
 
 async function createChallenge() {
@@ -293,10 +306,11 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="page-wrap" style="max-width:1100px;margin:0 auto;padding:0 16px 60px;">
+  <main class="page-wrap challenges-page">
     <div class="top-bar">
       <h1>{{ t('challenge.title') }}</h1>
       <div class="top-bar-actions">
+        <button type="button" class="btn" aria-controls="challenge-publish" :aria-expanded="publishVisible" @click="togglePublish">{{ t('challenge.post.title') }}</button>
         <button class="btn btn-admin" :class="{ active: auth.isAdmin }" @click="toggleAdmin">
           {{ adminBtnLabel }}
         </button>
@@ -306,26 +320,22 @@ onMounted(async () => {
       </div>
     </div>
 
-    <div class="notice-box">
-      <h2>{{ t('challenge.notice.title') }}</h2>
-      <ul>
-        <li>{{ t('challenge.notice.1') }}</li>
-        <li>{{ t('challenge.notice.2') }}</li>
-        <li>{{ t('challenge.notice.3') }}</li>
-        <li>{{ t('challenge.notice.4') }}</li>
-      </ul>
-    </div>
-
-    <div class="publish-box">
+    <section v-show="publishVisible" id="challenge-publish" class="publish-box">
       <h2>{{ t('challenge.post.title') }}</h2>
-      <div class="publish-hint" v-if="!auth.isLoggedIn">
-        {{ t('challenge.login_hint') }}
-      </div>
-      <label>{{ t('challenge.field.title') }}</label>
-      <input type="text" v-model="challengeTitle" :placeholder="t('challenge.title_placeholder')" maxlength="120" />
+      <details class="challenge-rules">
+        <summary>{{ t('challenge.notice.title') }}</summary>
+        <ul>
+          <li>{{ t('challenge.notice.1') }}</li>
+          <li>{{ t('challenge.notice.2') }}</li>
+          <li>{{ t('challenge.notice.3') }}</li>
+          <li>{{ t('challenge.notice.4') }}</li>
+        </ul>
+      </details>
+      <label for="challenge-title">{{ t('challenge.field.title') }}</label>
+      <input id="challenge-title" type="text" v-model="challengeTitle" :placeholder="t('challenge.title_placeholder')" maxlength="120" />
       <div style="height: 8px"></div>
-      <label>{{ t('challenge.field.content') }}</label>
-      <textarea v-model="challengeContent" :placeholder="t('challenge.content_placeholder')"></textarea>
+      <label for="challenge-content">{{ t('challenge.field.content') }}</label>
+      <textarea id="challenge-content" v-model="challengeContent" :placeholder="t('challenge.content_placeholder')"></textarea>
       <div class="publish-hint">
         {{ t('challenge.example') }}
       </div>
@@ -333,13 +343,13 @@ onMounted(async () => {
         <span class="publish-hint" :style="{ color: publishStatusColor }">{{ publishStatus }}</span>
         <button class="btn btn-primary" @click="createChallenge">{{ t('challenge.publish') }}</button>
       </div>
-    </div>
+    </section>
 
     <div class="tools-row">
+      <input type="search" id="searchBox" :placeholder="t('challenge.search_placeholder')" :aria-label="t('challenge.search_placeholder')" v-model="currentSearch" @input="onSearch" />
       <button class="btn" :class="{ active: currentSort === 'default' }" @click="setSort('default')">{{ t('challenge.sort.default') }}</button>
       <button class="btn" :class="{ active: currentSort === 'hot' }" @click="setSort('hot')">{{ t('challenge.sort.hot') }}</button>
       <button class="btn" :class="{ active: currentSort === 'newest' }" @click="setSort('newest')">{{ t('challenge.sort.newest') }}</button>
-      <input type="search" id="searchBox" :placeholder="t('challenge.search_placeholder')" v-model="currentSearch" @input="onSearch" />
     </div>
 
     <div class="challenge-grid">
@@ -379,7 +389,7 @@ onMounted(async () => {
       <span style="font-size:0.83rem;color:var(--text-dim)">{{ t('challenge.page_info', { page: currentPage, total: totalPages, count: totalChallenges }) }}</span>
       <button class="btn" :disabled="currentPage >= totalPages" @click="setPage(currentPage + 1)">{{ t('common.next') }} ›</button>
     </div>
-  </div>
+  </main>
 
   <div class="modal-backdrop" :class="{ show: showCommentsModal }" @click.self="showCommentsModal = false">
     <div class="modal">
@@ -442,17 +452,18 @@ onMounted(async () => {
     </div>
   </div>
 
-  <LoginDialog :open="showUserModal" @close="showUserModal = false" @authenticated="onAuthenticated" />
+  <LoginDialog :open="showUserModal" @close="closeLogin" @authenticated="onAuthenticated" />
 </template>
 
-<style>
-
+<style scoped>
+.challenges-page { max-width: 1160px; }
 .top-bar {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
-  margin: 26px 0 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 22px 0 12px;
 }
 .top-bar h1 {
   font-size: 1.5rem;
@@ -461,28 +472,17 @@ onMounted(async () => {
 }
 .top-bar-actions {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .btn-admin.active {
   border-color: var(--accent2);
   background: #1c3150;
   color: var(--accent2);
 }
-.notice-box {
-  background: #1f2937;
-  border: 1px solid #374151;
-  border-left: 4px solid var(--accent);
-  border-radius: 8px;
-  padding: 14px 16px;
-  margin-bottom: 14px;
-}
-.notice-box h2 {
-  font-size: 1rem;
-  margin: 0 0 8px;
-}
-.notice-box ul {
-  margin: 0;
-}
+.challenge-rules { margin-bottom: 12px; color: var(--text-dim); font-size: .9rem; }
+.challenge-rules summary { cursor: pointer; }
+.challenge-rules ul { margin-bottom: 2px; }
 .publish-box {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -535,12 +535,12 @@ onMounted(async () => {
   color: var(--accent);
 }
 #searchBox {
-  width: 280px;
-  max-width: 100%;
+  flex: 1 1 240px;
+  min-width: 0;
 }
 .challenge-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 12px;
 }
 .challenge-card {
@@ -575,16 +575,16 @@ onMounted(async () => {
   overflow: auto;
   font-size: 0.88rem;
 }
-.card-body h1,
-.card-body h2,
-.card-body h3 {
+.card-body :deep(h1),
+.card-body :deep(h2),
+.card-body :deep(h3) {
   font-size: 1rem;
   margin: 10px 0 6px;
 }
-.card-body p {
+.card-body :deep(p) {
   margin: 0 0 8px;
 }
-.card-body pre {
+.card-body :deep(pre) {
   padding: 10px 12px;
   font-size: 0.8rem;
 }
@@ -595,6 +595,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .card-stats {
   font-size: 0.82rem;
@@ -680,10 +681,10 @@ onMounted(async () => {
   color: var(--text-dim);
   margin-bottom: 4px;
 }
-.comment-body p {
+.comment-body :deep(p) {
   margin: 0 0 6px;
 }
-.comment-body pre {
+.comment-body :deep(pre) {
   padding: 8px 10px;
   font-size: 0.8rem;
 }
@@ -723,12 +724,6 @@ onMounted(async () => {
   .challenge-grid {
     grid-template-columns: 1fr;
   }
-  .tools-row {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  #searchBox {
-    width: 100%;
-  }
+  #searchBox { flex-basis: 100%; }
 }
 </style>

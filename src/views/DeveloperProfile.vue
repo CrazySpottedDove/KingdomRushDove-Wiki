@@ -639,7 +639,7 @@ onMounted(async () => {
   </div>
 </template>
 
-<style>
+<style scoped>
 /* .page-wrap max-width set via inline style */
 .page-background { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; background: var(--bg); }
 .page-background-image { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-size: cover; background-position: center; background-repeat: no-repeat; opacity: 0.35; filter: blur(2px); }
@@ -653,7 +653,7 @@ onMounted(async () => {
 .avatar-edit-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .2s; color: #fff; font-size: 0.7rem; border-radius: 50%; }
 .profile-avatar:hover .avatar-edit-overlay { opacity: 1; }
 .profile-info { flex: 1; min-width: 200px; }
-.profile-display-name { font-size: 1.8rem; font-weight: 700; color: #fff; margin-bottom: 2px; display: flex; align-items: center; gap: 10px; }
+.profile-display-name { overflow-wrap: anywhere; font-size: 1.8rem; font-weight: 700; color: #fff; margin-bottom: 2px; display: flex; align-items: center; gap: 10px; }
 .profile-username { font-size: 0.85rem; color: var(--text-dim); margin-bottom: 8px; }
 .edit-profile-btn { padding: 2px 8px; font-size: 0.75rem; margin-left: 8px; }
 .social-links { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
@@ -668,7 +668,7 @@ onMounted(async () => {
 .profile-stats { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 8px; }
 .stat-item { font-size: 0.85rem; color: var(--text-dim); }
 .stat-item strong { color: var(--text); font-size: 1rem; display: block; }
-.profile-actions { display: flex; gap: 8px; align-items: flex-start; flex-shrink: 0; }
+.profile-actions { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
 .score-section { margin-bottom: 24px; }
 .score-label { font-size: 0.82rem; color: var(--text-dim); margin-bottom: 6px; display: flex; justify-content: space-between; }
 .score-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
@@ -697,7 +697,7 @@ onMounted(async () => {
 .plugin-card.manage-mode .plugin-card-checkbox { display: flex; }
 .plugin-card.selected .plugin-card-checkbox { background: var(--accent); border-color: var(--accent); color: white; }
 .card-cover { width: 100%; aspect-ratio: 16/9; overflow: hidden; background: #1a1b20; }
-.card-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card-cover :deep(img) { width: 100%; height: 100%; object-fit: cover; display: block; }
 .card-cover-placeholder { display: flex; align-items: center; justify-content: center; }
 .cover-icon { font-size: 2.2rem; opacity: 0.3; }
 .card-body { padding: 12px 14px 8px; flex: 1; display: flex; flex-direction: column; gap: 4px; }

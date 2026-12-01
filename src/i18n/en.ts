@@ -533,6 +533,7 @@ export const en: Record<MessageKey, string> = {
   'store.upload.cover_label': 'Cover image (optional, ≤2MB, 800 x 450, jpg/png/webp)',
   'store.upload.cover_preview': 'Cover preview',
   'store.upload.submit': 'Upload',
+  'store.install_help': 'Installation help',
   'store.help.pkg': 'The package root should contain <code>config.lua</code> and <code>$entry.lua</code>. The same entry overwrites the old version (your own only).',
   'store.help.install': 'After downloading, unzip it into <code>save directory/plugins</code> to finish the installation. Make sure <code>save directory/plugins/$entry/config.lua</code> is reachable, otherwise the plugin will not be recognized!',
   'store.help.recommend': 'Unless you have a reason not to, prefer the in-game plugin store: it installs plugins by itself and lets players delete and update them.',

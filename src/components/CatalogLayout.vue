@@ -98,8 +98,15 @@ defineExpose({ resetScroll })
   font-size: .85rem;
 }
 .catalog-sidebar { grid-area: filters; }
-.catalog-manage { grid-area: manage; max-height: 25dvh; overflow: auto; }
-.catalog-list { grid-area: list; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 3px 3px 12px; }
+.catalog-manage { grid-area: manage; max-height: 25dvh; overflow: auto; padding-inline-end: var(--scrollbar-overlay-inset); }
+.catalog-list {
+  grid-area: list;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 3px 3px 12px;
+  padding-inline-end: max(3px, var(--scrollbar-overlay-inset));
+}
 .catalog-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 255px), 1fr)); gap: 12px; }
 .catalog-pages { grid-area: pages; }

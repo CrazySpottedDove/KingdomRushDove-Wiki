@@ -1402,6 +1402,7 @@ watch(
         <button v-if="storeView === 'plugins'" type="button" class="btn" aria-controls="plugin-upload" :aria-expanded="uploadVisible" @click="toggleUpload">
           {{ t('store.upload.title') }}
         </button>
+        <button v-else type="button" class="btn" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
         <button
           v-if="FEATURE_COLLECTIONS_UI"
           class="btn btn-collection"
@@ -1458,7 +1459,6 @@ watch(
           @change="packSetSort(($event.target as HTMLSelectElement).value as PackSort)">
           <option v-for="sort in PACK_SORTS" :key="sort" :value="sort">{{ t(`store.sort.${sort}`) }}</option>
         </select>
-        <button type="button" class="btn" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
       </template>
       <template #filters>
         <div v-if="auth.userAuth" class="sidebar-group sidebar-group-columns" role="group" :aria-label="t('store.filters')">
@@ -2438,6 +2438,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   flex-shrink: 0;
   max-height: 38vh;
   overflow-y: auto;
+  padding-inline-end: max(12px, var(--scrollbar-overlay-inset));
 }
 :where(.plugin-store) .modal.large .modal-body {
   flex: 1;
@@ -2515,6 +2516,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   max-height: 60vh;
   overflow-y: auto;
   padding: 12px 4px 0;
+  padding-inline-end: max(4px, var(--scrollbar-overlay-inset));
   line-height: 1.75;
 }
 :where(.plugin-store) .modal-body h1,
@@ -2539,6 +2541,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 10px 14px;
+  padding-block-end: max(10px, var(--scrollbar-overlay-inset));
   overflow-x: auto;
   font-size: 0.82rem;
 }
@@ -2709,6 +2712,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 }
 :where(.plugin-store) .pack-table-wrap {
   overflow-x: auto;
+  padding-block-end: var(--scrollbar-overlay-inset);
 }
 :where(.plugin-store) .pack-member-table {
   width: 100%;
@@ -2757,7 +2761,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 :where(.plugin-store) .pack-create-modal .modal-scroll {
   max-height: 62vh;
   overflow-y: auto;
-  padding-right: 4px;
+  padding-inline-end: max(4px, var(--scrollbar-overlay-inset));
 }
 :where(.plugin-store) .pack-picker {
   border: 1px solid var(--border);
@@ -2809,6 +2813,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 4px 6px;
+  padding-inline-end: max(6px, var(--scrollbar-overlay-inset));
   background: #14161b;
 }
 :where(.plugin-store) .pack-picker-item {

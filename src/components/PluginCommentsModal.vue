@@ -375,13 +375,13 @@ defineExpose({ reload: load })
 </template>
 
 <style>
-.comments-scroll { max-height: 50vh; overflow-y: auto; padding: 4px 2px; }
 .inline-comments-content {
   display: flex;
   flex-direction: column;
   height: min(68dvh, 760px);
   overflow: auto;
   padding-top: 6px;
+  padding-inline-end: var(--scrollbar-overlay-inset);
 }
 .inline-comments .comments-scroll { flex: 1 0 5rem; max-height: none; overscroll-behavior: contain; }
 .inline-comments #commentFormArea { flex: none; }
@@ -434,6 +434,7 @@ defineExpose({ reload: load })
   max-height: 55vh;
   overflow-y: auto;
   padding: 0 2px;
+  padding-inline-end: max(2px, var(--scrollbar-overlay-inset));
 }
 .comment {
   padding: 10px 0;
@@ -478,6 +479,7 @@ defineExpose({ reload: load })
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px 12px;
+  padding-block-end: max(8px, var(--scrollbar-overlay-inset));
   overflow-x: auto;
   font-size: 0.8rem;
 }

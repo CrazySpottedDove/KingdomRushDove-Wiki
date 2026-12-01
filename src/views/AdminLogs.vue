@@ -467,6 +467,7 @@ onUnmounted(() => {
 .log-view {
   margin: 12px 0 0;
   padding: 14px;
+  padding-inline-end: max(14px, var(--scrollbar-overlay-inset));
   max-height: 70vh;
   overflow: auto;
   background: #101114;

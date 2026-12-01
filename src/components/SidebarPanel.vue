@@ -36,7 +36,9 @@ defineExpose({ close })
   height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 4px 10px 10px 2px;
+  padding-inline-end: max(10px, var(--scrollbar-overlay-inset));
   border-inline-end: 1px solid var(--border);
 }
 .sidebar-toggle { display: none; }
@@ -55,6 +57,7 @@ defineExpose({ close })
     height: auto;
     max-height: 43dvh;
     padding: 8px;
+    padding-inline-end: max(8px, var(--scrollbar-overlay-inset));
     border: 1px solid var(--border);
     border-radius: 8px;
     background: var(--surface);

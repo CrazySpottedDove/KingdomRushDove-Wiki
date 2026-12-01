@@ -192,6 +192,7 @@ watch([() => route.path, locale], () => {
 <style scoped>
 :global(body:has(#app > .wiki-layout)) {
   padding-bottom: 0;
+  overflow: hidden;
 }
 :global(#app:has(> .wiki-layout)) {
   display: flex;
@@ -202,8 +203,6 @@ watch([() => route.path, locale], () => {
   flex: 1;
   min-height: 0;
   width: 100%;
-  max-width: 1680px;
-  margin: 0 auto;
   padding: 8px 0 0;
   display: flex;
   gap: 16px;
@@ -216,6 +215,7 @@ watch([() => route.path, locale], () => {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
   padding: 0 8px 48px 0;
+  padding-inline-end: max(8px, var(--scrollbar-overlay-inset));
 }
 .loading, .not-found, .error {
   text-align: center;
@@ -267,10 +267,6 @@ watch([() => route.path, locale], () => {
     flex-direction: column;
     gap: 4px;
     padding-inline: 4px;
-  }
-  .wiki-content {
-    padding-right: 0;
-    scrollbar-gutter: auto;
   }
   .md-body :deep(h1) { font-size: clamp(1.4rem, 5vw, 1.8rem); }
 }

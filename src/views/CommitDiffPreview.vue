@@ -90,7 +90,7 @@ function showMoreLines() {
   border-radius: 8px;
   background: var(--code-bg);
 }
-.file-list { overflow: auto; overscroll-behavior: contain; padding: 4px; }
+.file-list { overflow: auto; overscroll-behavior: contain; padding: 4px; padding-inline-end: max(4px, var(--scrollbar-overlay-inset)); }
 .file-button {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -127,7 +127,11 @@ function showMoreLines() {
 .inserted, .added .line-sign { color: #a0e4af; }
 .deleted, .removed .line-sign { color: #ffaaa8; }
 .diff-scroll, .raw-diff { overflow: auto; overscroll-behavior: contain; }
-.diff-scroll { overflow-anchor: none; }
+.diff-scroll {
+  overflow-anchor: none;
+  padding-inline-end: var(--scrollbar-overlay-inset);
+  padding-block-end: var(--scrollbar-overlay-inset);
+}
 .diff-lines { width: max-content; min-width: 100%; font: .81rem/1.6 var(--diff-mono); }
 .diff-row { display: grid; grid-template-columns: 5.5ch 5.5ch 2.5ch 1fr; color: #e2e8ef; }
 .diff-row code { border: 0; border-radius: 0; font: inherit; white-space: pre; tab-size: 4; }
@@ -140,7 +144,16 @@ function showMoreLines() {
 .annotation { grid-column: 1 / -1; padding: 4px 12px; color: #b7c5d4; background: #232830; }
 .hunk .annotation { color: #b0d5f5; background: #1b3040; }
 .more-lines { margin: 8px 12px; }
-.raw-diff { min-height: 0; margin: 0; padding: 12px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; }
+.raw-diff {
+  min-height: 0;
+  margin: 0;
+  padding: 12px;
+  padding-inline-end: max(12px, var(--scrollbar-overlay-inset));
+  padding-block-end: max(12px, var(--scrollbar-overlay-inset));
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
 .file-button:focus-visible, .diff-scroll:focus-visible, .raw-diff:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 @media (max-width: 650px) {

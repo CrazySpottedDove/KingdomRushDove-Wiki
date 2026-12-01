@@ -286,7 +286,7 @@ function lookup(entry: string) {
   margin-right: 4px;
 }
 .window-picker .btn { width: auto; white-space: nowrap; }
-.rank-content { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 8px; }
+.rank-content { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 8px; padding-inline-end: max(8px, var(--scrollbar-overlay-inset)); }
 .rank-content:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rank-body {
   display: grid;
@@ -306,6 +306,7 @@ function lookup(entry: string) {
   grid-area: table;
   min-width: 0;
   overflow-x: auto;
+  padding-block-end: var(--scrollbar-overlay-inset);
 }
 .rank-table {
   display: table;

@@ -571,6 +571,7 @@ onMounted(async () => {
 }
 .card-body {
   padding: 10px 14px;
+  padding-inline-end: max(14px, var(--scrollbar-overlay-inset));
   flex: 1;
   overflow: auto;
   font-size: 0.88rem;
@@ -645,6 +646,7 @@ onMounted(async () => {
   border-radius: 10px;
   overflow: auto;
   padding: 14px;
+  padding-inline-end: max(14px, var(--scrollbar-overlay-inset));
 }
 .modal-header {
   display: flex;
@@ -665,6 +667,7 @@ onMounted(async () => {
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 8px 10px;
+  padding-inline-end: max(10px, var(--scrollbar-overlay-inset));
   background: #1f2228;
 }
 .comment {

@@ -12,9 +12,25 @@
     --text-dim: #909296;
     --code-bg: #141517;
     --sidebar-width: clamp(160px, 15vw, 205px);
+    --scrollbar-overlay-inset: 16px;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
+
+/* Place desktop scrollbars in their own track where the browser supports it. */
+@supports selector(::-webkit-scrollbar) {
+    @media (pointer: fine) and (forced-colors: none) {
+        :root { --scrollbar-overlay-inset: 0px; }
+        ::-webkit-scrollbar { width: 12px; height: 12px; }
+        ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: var(--bg); }
+        ::-webkit-scrollbar-thumb {
+            background: #686e79;
+            border: 2px solid var(--bg);
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+    }
+}
 
 body {
     font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -198,6 +214,7 @@ input:focus { outline: none; border-color: var(--accent); }
         display: block;
         overflow-x: auto;
         white-space: nowrap;
+        padding-block-end: var(--scrollbar-overlay-inset);
     }
     th, td {
         padding: 6px 8px;

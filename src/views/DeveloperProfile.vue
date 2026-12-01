@@ -469,7 +469,7 @@ watch(targetUser, (_, __, onCleanup) => {
 .profile-content { height: 100%; display: flex; flex-direction: column; }
 .profile-more { margin-bottom: 6px; }
 .profile-more summary { width: fit-content; cursor: pointer; color: var(--accent); }
-.profile-more-content { overflow: auto; overscroll-behavior: contain; max-height: 29dvh; padding: 6px 8px; }
+.profile-more-content { overflow: auto; overscroll-behavior: contain; max-height: 29dvh; padding: 6px 8px; padding-inline-end: max(8px, var(--scrollbar-overlay-inset)); }
 .profile-plugins-title { margin: 4px 0; justify-content: space-between; }
 .profile-plugins-title .btn { padding: 3px 10px; font-size: .82rem; }
 @media (max-width: 760px) {

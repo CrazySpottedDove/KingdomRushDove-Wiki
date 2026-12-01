@@ -280,7 +280,7 @@ onMounted(() => auth.restoreSession())
 .copy-status { margin-inline-start: 8px; }
 .readme-content { max-width: 80ch; margin-inline: auto; }
 .readme-content :deep(img) { max-width: 100%; height: auto; }
-.readme-content :deep(table) { display: block; overflow: auto; }
+.readme-content :deep(table) { display: block; overflow: auto; padding-block-end: var(--scrollbar-overlay-inset); }
 .detail-readme, .detail-comments { scroll-margin-top: 64px; }
 .detail-comments-heading { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
 .detail-comments-heading h2 { margin: 0; font-size: 1.15rem; }

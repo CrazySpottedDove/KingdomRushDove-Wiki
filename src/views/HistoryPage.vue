@@ -164,7 +164,7 @@ onUnmounted(() => pendingLoad?.abort())
 .branch-picker { display: flex; gap: 4px; }
 .branch-picker .btn[aria-pressed="true"] { border-color: var(--accent); background: #1c3150; color: var(--accent); }
 
-.history-list { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 8px; }
+.history-list { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 8px; padding-inline-end: max(8px, var(--scrollbar-overlay-inset)); }
 .commit-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
 .commit-list li { margin: 0; min-width: 0; }
 .commit {

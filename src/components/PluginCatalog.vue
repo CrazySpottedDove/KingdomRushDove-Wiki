@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, useId, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import FixedPagination from './FixedPagination.vue'
 import PluginCover from './PluginCover.vue'
@@ -16,7 +16,7 @@ const route = useRoute()
 const router = useRouter()
 const branches = ['master', 'dev'] as const
 const sorts = ['hot', 'downloads', 'newest'] as const
-const PAGE_SIZE = 15
+const MAX_PAGE_SIZE = 50
 const branch = computed<PluginBranch>(() => route.query.branch === 'dev' ? 'dev' : 'master')
 const category = computed(() => CATEGORIES.some(c => c.slug === route.query.category) ? String(route.query.category) : '')
 const sort = computed(() => sorts.find(value => value === route.query.sort) || 'hot')
@@ -29,12 +29,16 @@ const page = computed(() => {
 const draft = ref('')
 const items = ref<Plugin[]>([])
 const totalPages = ref(1)
+const pageSize = ref(0)
 const loading = ref(true)
 const failed = ref(false)
 const filtersOpen = ref(false)
 const filtersId = useId()
 const filterToggle = ref<HTMLButtonElement>()
 const list = ref<HTMLElement>()
+const grid = ref<HTMLElement>()
+let layoutObserver: ResizeObserver | undefined
+let layoutTimer: ReturnType<typeof setTimeout> | undefined
 let request: AbortController | undefined
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
@@ -43,7 +47,24 @@ function update(query: LocationQueryRaw) {
   return router.replace({ query: { ...route.query, q: draft.value.trim() || undefined, page: undefined, ...query } })
 }
 
+function measurePageSize() {
+  if (!list.value?.clientWidth || !grid.value) return
+  const style = getComputedStyle(grid.value)
+  const tracks = style.gridTemplateColumns.trim().split(/\s+/)
+  const columns = tracks.length
+  const cardWidth = Number.parseFloat(tracks[0] ?? '')
+  if (!Number.isFinite(cardWidth) || cardWidth <= 0) return
+
+  // Keep the estimate stable when cards on different pages have different text and badges.
+  const rowHeight = cardWidth * 9 / 16 + 224 + Number.parseFloat(style.rowGap)
+  const minRows = columns === 1 ? 5 : 3
+  const rows = Math.max(minRows, Math.ceil(list.value.clientHeight / rowHeight) + 1)
+  pageSize.value = Math.min(MAX_PAGE_SIZE, columns * rows)
+}
+
 async function reload() {
+  const limit = pageSize.value
+  if (!limit) return
   request?.abort()
   const pending = new AbortController()
   request = pending
@@ -52,7 +73,7 @@ async function reload() {
   list.value?.scrollTo(0, 0)
   loading.value = true
   failed.value = false
-  const params = new URLSearchParams({ branch: branch.value, sort: sort.value, page: String(page.value), limit: String(PAGE_SIZE) })
+  const params = new URLSearchParams({ branch: branch.value, sort: sort.value, page: String(page.value), limit: String(limit) })
   if (props.author) params.set('author', props.author)
   if (category.value) params.set('category', category.value)
   if (search.value) params.set('q', search.value)
@@ -62,7 +83,7 @@ async function reload() {
     if (!resp.ok) throw new Error(String(resp.status))
     const data = await resp.json()
     if (pending.signal.aborted) return
-    totalPages.value = Math.max(1, Math.ceil(data.total / PAGE_SIZE))
+    totalPages.value = Math.max(1, Math.ceil(data.total / limit))
     if (page.value > totalPages.value) {
       await update({ page: totalPages.value > 1 ? String(totalPages.value) : undefined })
       return
@@ -95,8 +116,31 @@ function closeFilters() {
 }
 
 watch(search, value => { draft.value = value }, { immediate: true })
-watch([branch, category, sort, deprecated, search, page, () => props.author], reload, { immediate: true })
+watch([pageSize, page, branch, category, sort, deprecated, search, () => props.author],
+  ([limit, currentPage], [previousLimit, previousPage]) => {
+    if (previousLimit && limit !== previousLimit && currentPage === previousPage) {
+      const firstItem = (currentPage - 1) * previousLimit
+      const resizedPage = Math.floor(firstItem / limit) + 1
+      if (resizedPage !== currentPage) {
+        request?.abort()
+        void router.replace({ query: { ...route.query, page: resizedPage > 1 ? String(resizedPage) : undefined } })
+        return
+      }
+    }
+    void reload()
+  },
+)
+onMounted(() => {
+  measurePageSize()
+  layoutObserver = new ResizeObserver(() => {
+    clearTimeout(layoutTimer)
+    layoutTimer = setTimeout(measurePageSize, 150)
+  })
+  if (list.value) layoutObserver.observe(list.value)
+})
 onUnmounted(() => {
+  layoutObserver?.disconnect()
+  clearTimeout(layoutTimer)
   clearTimeout(searchTimer)
   request?.abort()
 })
@@ -151,7 +195,7 @@ defineExpose({ reload, items, branch })
         {{ t('common.load_failed') }} <button class="btn" type="button" @click="reload">{{ t('common.retry') }}</button>
       </p>
       <p v-else-if="!items.length" class="catalog-status">{{ t('store.empty.plugins') }}</p>
-      <div v-else class="catalog-grid">
+      <div ref="grid" class="catalog-grid">
         <article v-for="plugin in items" :key="plugin.entry" class="plugin-card"
           :class="{ 'plugin-card-deprecated': plugin.deprecated, 'plugin-card-selected': selected.has(plugin.entry) }">
           <label v-if="selectable" class="card-select" :title="t('store.admin.select_plugin')">

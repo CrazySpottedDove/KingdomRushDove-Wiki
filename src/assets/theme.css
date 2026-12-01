@@ -129,25 +129,25 @@
 
 /* 素白：浅色主题 */
 :root[data-palette="light"] {
-    --bg: #f3f4f6;
-    --surface-solid: #ffffff;
-    --border: #d6d9de;
+    --bg: #e7e9ec;
+    --surface-solid: #fafbfc;
+    --border: #cdd1d7;
     --accent: #1c7ed6;
     --accent-hover: #1864ab;
     --banner-accent: #1864ab;
-    --profile-overlay: #e9ecef;
+    --profile-overlay: #dfe3e7;
     --accent2: #2b8a3e;
     --warn: #a85b00;
     --danger: #c92a2a;
-    --text: #33363b;
-    --text-dim: #5f6670;
-    --text-strong: #14161a;
-    --code-bg: #eff1f4;
-    --surface-striped: #f2f3f5;
-    --surface-hover: #e9ebef;
-    --surface-inset: #eef0f3;
-    --field-deep: #ffffff;
-    --accent-tint: #dcebfb;
+    --text: #3a3d42;
+    --text-dim: #616871;
+    --text-strong: #1b1d21;
+    --code-bg: #eceef1;
+    --surface-striped: #f0f1f3;
+    --surface-hover: #e2e5e9;
+    --surface-inset: #edeff2;
+    --field-deep: #fcfcfd;
+    --accent-tint: #d8e8fa;
     --warn-tint: #fff2df;
     --danger-tint: #ffe4e4;
     --success-tint: #dcf3e2;
@@ -157,13 +157,13 @@
     --code-text: #343a40;
     --code-inline: #b02a37;
     --chip-ink: 58%;
-    --diff-bg: #ffffff;
-    --diff-header-bg: #f1f3f6;
+    --diff-bg: #f7f8fa;
+    --diff-header-bg: #eceff2;
     --diff-text: #24292f;
     --diff-muted: #5b6470;
     --diff-add-bg: #e6ffec;
     --diff-del-bg: #ffebe9;
-    --diff-annotation-bg: #f6f8fa;
+    --diff-annotation-bg: #f0f2f5;
     --diff-hunk-bg: #e7f0fa;
     --diff-add-text: #116329;
     --diff-del-text: #a40e26;

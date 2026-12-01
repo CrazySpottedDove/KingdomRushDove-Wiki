@@ -340,28 +340,33 @@
   background: var(--danger-tint);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-detail-sm {
-  border-color: #2d8ca8;
-  color: #63c9e8;
-  background: #0e2a35;
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-detail-sm:hover {
-  background: #1a4a5e;
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+  border-color: var(--accent);
+  color: var(--accent-hover, var(--accent));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-comment-sm {
-  border-color: #3d5a3a;
-  color: #88c890;
-  background: #0e2018;
+  border-color: color-mix(in srgb, var(--accent2) 50%, var(--border));
+  color: var(--accent2);
+  background: transparent;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-comment-sm:hover {
-  background: #1a3520;
+  background: color-mix(in srgb, var(--accent2) 16%, var(--surface));
+  border-color: var(--accent2);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-download-sm {
-  border-color: #2d7a4a;
-  color: #69db7c;
-  background: #0e2a1a;
+  border-color: color-mix(in srgb, var(--accent2) 60%, var(--border));
+  color: var(--accent2);
+  background: color-mix(in srgb, var(--accent2) 16%, var(--surface));
+  font-weight: 600;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-download-sm:hover {
-  background: #1a4a2e;
+  background: color-mix(in srgb, var(--accent2) 26%, var(--surface));
+  border-color: var(--accent2);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-danger-sm {
   border-color: var(--danger);

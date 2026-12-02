@@ -1,29 +1,26 @@
 import { computed } from 'vue'
 import { locale, t } from '../i18n'
 
-const PLUGIN_PLATFORMS = [
+const DOWNLOAD_PLATFORMS = [
   ['windows', 'Windows'],
-  ['linux', 'Linux'],
-  ['macos', 'macOS'],
   ['android', 'Android'],
 ] as const
 
-type PluginPlatform = typeof PLUGIN_PLATFORMS[number][0]
+type DownloadPlatform = typeof DOWNLOAD_PLATFORMS[number][0] | 'full'
 
 export interface PluginPackageSizes {
   full: number | null
-  platforms: Partial<Record<PluginPlatform, number>>
+  platforms: Partial<Record<'windows' | 'android' | 'linux' | 'macos', number>>
 }
 
-export function pluginPackageSizes(sizes?: PluginPackageSizes, platforms?: readonly PluginPlatform[]): [string, number][] {
-  if (!sizes) return []
-  const packages: [string, number][] = []
-  for (const [key, label] of PLUGIN_PLATFORMS) {
-    if (platforms && !platforms.includes(key)) continue
-    const bytes = sizes.platforms[key] ?? sizes.full
-    if (bytes != null) packages.push([label, bytes])
+export function pluginPackages(sizes?: PluginPackageSizes) {
+  const packages: { platform: DownloadPlatform; label: string; bytes: number }[] = []
+  if (!sizes) return packages
+  for (const [platform, label] of DOWNLOAD_PLATFORMS) {
+    const bytes = sizes.platforms[platform]
+    if (bytes != null) packages.push({ platform, label, bytes })
   }
-  if (sizes.full != null) packages.push([t('store.package.full'), sizes.full])
+  if (sizes.full != null) packages.push({ platform: 'full', label: t('store.package.full'), bytes: sizes.full })
   return packages
 }
 
@@ -68,8 +65,10 @@ export function getCategory(slug: string) {
   return CATEGORIES.find(category => category.slug === slug) ?? CATEGORIES[CATEGORIES.length - 1]!
 }
 
-export function downloadPluginUrl(plugin: Plugin) {
-  return `/plugins/download/${encodeURIComponent(plugin.filename)}?branch=${plugin.branch}`
+export function downloadPluginUrl(plugin: Plugin, platform: DownloadPlatform) {
+  const params = new URLSearchParams({ branch: plugin.branch })
+  if (platform !== 'full') params.set('platform', platform)
+  return `/plugins/download/${encodeURIComponent(plugin.filename)}?${params}`
 }
 
 const compactCount = computed(() => new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }))

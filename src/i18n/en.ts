@@ -449,6 +449,8 @@ export const en: Record<MessageKey, string> = {
   'store.branch.dev': 'Development (dev)',
   'store.field.updated': 'Last updated',
   'store.field.package_size': 'Download size',
+  'store.package.choose': 'Choose a download platform',
+  'store.package.unavailable': 'No packages are available to download.',
   'store.package.full': 'Universal ZIP',
   'store.field.release_version': 'Release version',
   'store.deprecated.label': 'Deprecated',

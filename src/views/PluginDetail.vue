@@ -8,7 +8,7 @@ import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import { formatBytes } from '../utils/format'
 import { mdToHtml } from '../utils/markdown'
-import { getCategory, pluginCommentAnchor, pluginPackageSizes, type Plugin } from '../utils/plugins'
+import { getCategory, pluginCommentAnchor, pluginPackages, type Plugin } from '../utils/plugins'
 
 const route = useRoute()
 const router = useRouter()
@@ -38,7 +38,7 @@ const commentsSection = ref<HTMLElement>()
 const deleting = ref(false)
 const deleteError = ref('')
 const copyStatus = ref('')
-const packages = computed(() => pluginPackageSizes(plugin.value?.package_sizes, ['windows', 'android']))
+const packages = computed(() => pluginPackages(plugin.value?.package_sizes))
 const category = computed(() => getCategory(plugin.value?.category || 'other'))
 
 async function fetchPlugin(entry: string, branch: 'master' | 'dev', signal?: AbortSignal): Promise<Plugin | undefined> {
@@ -223,8 +223,8 @@ async function deletePlugin() {
               <div v-if="packages.length" class="detail-package-sizes">
                 <h2>{{ t('store.field.package_size') }}</h2>
                 <dl class="detail-facts">
-                  <div v-for="[label, size] in packages" :key="label">
-                    <dt>{{ label }}</dt><dd>{{ formatBytes(size) }}</dd>
+                  <div v-for="pack in packages" :key="pack.platform">
+                    <dt>{{ pack.label }}</dt><dd>{{ formatBytes(pack.bytes) }}</dd>
                   </div>
                 </dl>
               </div>

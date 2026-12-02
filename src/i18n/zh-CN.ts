@@ -448,6 +448,8 @@ export const zhCN = {
   'store.branch.dev': '开发版 (dev)',
   'store.field.updated': '上次更新日期',
   'store.field.package_size': '下载体积',
+  'store.package.choose': '选择下载平台',
+  'store.package.unavailable': '暂无可下载的包。',
   'store.package.full': '通用 ZIP',
   'store.field.release_version': '转正版本',
   'store.deprecated.label': '已弃用',

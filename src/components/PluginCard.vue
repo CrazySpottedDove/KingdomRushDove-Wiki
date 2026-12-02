@@ -4,7 +4,7 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import PluginCover from './PluginCover.vue'
 import { t } from '../i18n'
 import { dateOnly, formatBytes } from '../utils/format'
-import { getCategory, pluginPackageSizes, type Plugin } from '../utils/plugins'
+import { getCategory, pluginPackages, type Plugin } from '../utils/plugins'
 
 const props = defineProps<{
   item: Pick<Plugin, 'entry' | 'name' | 'by' | 'category' | 'version' | 'published_at' | 'desc' | 'has_cover' | 'package_sizes'>
@@ -18,10 +18,14 @@ const props = defineProps<{
 defineEmits<{ open: [] }>()
 const category = computed(() => getCategory(props.item.category || 'other'))
 const date = computed(() => dateOnly(props.item.published_at))
-const packages = computed(() => pluginPackageSizes(props.item.package_sizes))
+const packages = computed(() => {
+  const available = pluginPackages(props.item.package_sizes)
+  const platformPackages = available.filter(pack => pack.platform !== 'full')
+  return platformPackages.length ? platformPackages : available
+})
 const sizePreview = computed(() => {
   if (!packages.value.length) return ''
-  const bytes = packages.value.map(([, size]) => size)
+  const bytes = packages.value.map(pack => pack.bytes)
   const smallest = formatBytes(Math.min(...bytes))
   const largest = formatBytes(Math.max(...bytes))
   if (smallest === largest) return smallest
@@ -29,7 +33,7 @@ const sizePreview = computed(() => {
   const [maxValue, maxUnit] = largest.split(' ')
   return minUnit === maxUnit ? `${minValue}-${maxValue}${maxUnit}` : `${smallest} – ${largest}`
 })
-const sizeBreakdown = computed(() => packages.value.map(([name, bytes]) => `${name} ${formatBytes(bytes)}`).join('\n'))
+const sizeBreakdown = computed(() => packages.value.map(({ label, bytes }) => `${label} ${formatBytes(bytes)}`).join('\n'))
 </script>
 
 <template>

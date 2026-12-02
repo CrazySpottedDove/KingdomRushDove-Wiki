@@ -508,6 +508,7 @@ export const en: Record<MessageKey, string> = {
   'store.notif.title': '🔔 Message center',
   'store.notif.mark_all': 'Mark all as read',
   'store.notif.select': 'Select message: {title}',
+  'store.notif.deselect_all': 'Deselect all',
   'store.notif.delete_selected': 'Delete selected',
   'store.notif.delete_selected_count': 'Delete selected ({count})',
   'store.notif.delete_confirm': 'Permanently delete the selected messages ({count})?',

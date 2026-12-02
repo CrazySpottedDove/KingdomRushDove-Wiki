@@ -35,6 +35,8 @@ const items = computed(() => inbox.items?.map(item => ({ ...item, shortcut: shor
 const selected = ref(new Set<number>())
 const selectedIds = computed(() => items.value.filter(item => selected.value.has(item.id)).map(item => item.id))
 const busy = ref(false)
+const canSelect = computed(() => !busy.value && !inbox.deleting)
+const allSelected = computed(() => selectedIds.value.length === items.value.length)
 const error = ref<MessageKey | ''>('')
 const message = ref<MessageKey | ''>('')
 const draft = ref<boolean | null>(null)
@@ -86,9 +88,19 @@ function markAll() {
   }, 'store.notif.mark_failed')
 }
 
+function toggleMessage(id: number) {
+  if (!canSelect.value) return
+  if (!selected.value.delete(id)) selected.value.add(id)
+}
+
+function toggleAll() {
+  if (allSelected.value) selected.value.clear()
+  else selected.value = new Set(items.value.map(item => item.id))
+}
+
 function deleteSelected() {
   const ids = selectedIds.value
-  if (busy.value || inbox.deleting || !ids.length || !confirm(t('store.notif.delete_confirm', { count: ids.length }))) return
+  if (!canSelect.value || !ids.length || !confirm(t('store.notif.delete_confirm', { count: ids.length }))) return
   return run(async signal => {
     await inbox.deleteItems(ids)
     if (signal.aborted) return
@@ -144,7 +156,10 @@ onUnmounted(() => panelRequest?.abort())
       <component :is="embedded ? 'h2' : 'h1'">{{ t(view === 'settings' && auth.isLoggedIn ? 'store.notif.settings' : 'store.notif.title') }}</component>
       <div v-if="auth.isLoggedIn && view === 'list'" class="actions">
         <button class="btn" :disabled="busy || inbox.deleting || (!inbox.unread && !items.some(item => !item.is_read))" @click="markAll">{{ t('store.notif.mark_all') }}</button>
-        <button v-if="items.length" type="button" class="btn btn-danger" :disabled="busy || inbox.deleting || !selectedIds.length" @click="deleteSelected">
+        <button v-if="items.length" type="button" class="btn" :disabled="!canSelect" @click="toggleAll">
+          {{ t(allSelected ? 'store.notif.deselect_all' : 'common.select_all') }}
+        </button>
+        <button v-if="items.length" type="button" class="btn btn-danger" :disabled="!canSelect || !selectedIds.length" @click="deleteSelected">
           {{ selectedIds.length ? t('store.notif.delete_selected_count', { count: selectedIds.length }) : t('store.notif.delete_selected') }}
         </button>
         <button class="btn" :disabled="busy" @click="openSettings">{{ t('store.notif.settings') }}</button>
@@ -164,19 +179,19 @@ onUnmounted(() => panelRequest?.abort())
         <button v-if="error !== 'store.notif.delete_failed'" class="btn" @click="openList()">{{ t('common.retry') }}</button>
       </p>
       <p v-else-if="!items.length">{{ t('store.notif.empty') }}</p>
-      <ul v-if="items.length" class="messages">
-        <li v-for="item in items" :key="item.id" :class="{ unread: !item.is_read, selected: selected.has(item.id) }">
-          <label class="message-select">
-            <input v-model="selected" type="checkbox" :value="item.id" :disabled="busy || inbox.deleting"
-              :aria-label="t('store.notif.select', { title: item.title })" />
-          </label>
-          <div class="message-body">
-            <div><strong>{{ item.title }}</strong><span v-if="!item.is_read" class="unread-label">{{ t('store.notif.unread_item') }}</span></div>
-            <p>{{ item.content }}</p>
-            <div class="message-footer">
-              <small>{{ item.created_at }}</small>
-              <RouterLink v-if="item.shortcut" class="btn" :to="item.shortcut.to">{{ t(item.shortcut.label) }}</RouterLink>
-            </div>
+      <ul v-if="items.length" class="messages" :class="{ 'can-select': canSelect }">
+        <li v-for="item in items" :key="item.id" :class="{ unread: !item.is_read, selected: selected.has(item.id) }"
+          @click="toggleMessage(item.id)">
+          <div>
+            <button type="button" class="message-title" :aria-pressed="selected.has(item.id)"
+              :aria-label="t('store.notif.select', { title: item.title })" :disabled="!canSelect"
+              @click.stop="toggleMessage(item.id)">{{ item.title }}</button>
+            <span v-if="!item.is_read" class="unread-label">{{ t('store.notif.unread_item') }}</span>
+          </div>
+          <p>{{ item.content }}</p>
+          <div class="message-footer">
+            <small>{{ item.created_at }}</small>
+            <RouterLink v-if="item.shortcut" class="btn" :to="item.shortcut.to" @click.stop>{{ t(item.shortcut.label) }}</RouterLink>
           </div>
         </li>
       </ul>
@@ -214,18 +229,16 @@ onUnmounted(() => panelRequest?.abort())
 .settings-actions { margin-top: 16px; }
 .messages { list-style: none; padding: 0; margin: 0; border-block: 1px solid var(--border); }
 .messages li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 8px;
   border-inline-start: 3px solid transparent;
   padding: 12px 16px;
   overflow-wrap: anywhere;
 }
 .messages li + li { border-top: 1px solid var(--border); }
 .messages li.unread { border-inline-start-color: var(--accent); background: var(--surface); }
-.messages li.selected { background: var(--accent-tint); }
-.message-select { display: grid; place-items: start center; align-self: start; min-width: 28px; min-height: 28px; padding-block-start: 4px; cursor: pointer; }
-.message-select input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.messages.can-select li { cursor: pointer; }
+.messages.can-select li:not(.selected):hover { background: var(--surface-hover); }
+.messages li.selected { background: var(--accent-tint); box-shadow: inset 0 0 0 1px var(--accent); }
+.message-title { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: start; overflow-wrap: anywhere; cursor: inherit; }
 .messages p { margin: 4px 0; white-space: pre-wrap; }
 .messages small { color: var(--text-dim); }
 .message-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }

@@ -507,6 +507,7 @@ export const zhCN = {
   'store.notif.title': '🔔 消息中心',
   'store.notif.mark_all': '全部标已读',
   'store.notif.select': '选择消息：{title}',
+  'store.notif.deselect_all': '取消全选',
   'store.notif.delete_selected': '删除所选',
   'store.notif.delete_selected_count': '删除所选（{count}）',
   'store.notif.delete_confirm': '确定删除选中的 {count} 条消息吗？删除后无法恢复。',

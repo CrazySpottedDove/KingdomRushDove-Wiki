@@ -15,6 +15,7 @@ export interface Plugin {
   downloads: number
   comment_count: number
   like_count: number
+  favorite_count: number
   has_cover: boolean
   deprecated: boolean
   deprecated_reason?: string

@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
-import LoginDialog from '../components/LoginDialog.vue'
-import { useAuthStore, type UserAuth } from '../stores/auth'
+import { ref, computed, onMounted, watch } from 'vue'
+import { useAuthStore } from '../stores/auth'
 import { mdToHtml } from '../utils/markdown'
 import { t } from '../i18n'
 
@@ -21,14 +20,8 @@ const challengeContent = ref('')
 const publishStatus = ref('')
 const publishStatusColor = ref('')
 
-const showUserModal = ref(false)
 const showPublish = ref(false)
 const publishVisible = computed(() => showPublish.value && auth.isLoggedIn)
-const showAdminModal = ref(false)
-const adminTokenInput = ref('')
-const adminErr = ref('')
-const adminSubmitting = ref(false)
-const adminTokenInputRef = ref<HTMLInputElement | null>(null)
 
 const showCommentsModal = ref(false)
 const commentChallengeId = ref<number | null>(null)
@@ -43,7 +36,6 @@ let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const totalPages = computed(() => Math.max(1, Math.ceil(totalChallenges.value / PAGE_SIZE)))
 
-const adminBtnLabel = computed(() => (auth.adminToken ? t('store.admin.exit') : t('store.admin.enter')))
 
 function fmtDate(s: string | null | undefined): string {
   return s ? s.slice(0, 16).replace('T', ' ') : '—'
@@ -92,66 +84,17 @@ function onSearch() {
   }, 350)
 }
 
-function toggleUser() {
-  if (auth.isLoggedIn) {
-    showPublish.value = false
-    auth.clearUserAuth()
-    fetchPage()
-    return
-  }
-  showUserModal.value = true
-}
-
-function toggleAdmin() {
-  if (auth.adminToken) {
-    auth.clearAdminToken()
-    return
-  }
-  adminErr.value = ''
-  adminTokenInput.value = ''
-  showAdminModal.value = true
-  nextTick(() => adminTokenInputRef.value?.focus())
-}
-
-async function confirmAdmin() {
-  const token = adminTokenInput.value.trim()
-  if (!token) {
-    adminErr.value = t('store.admin.token_required')
-    return
-  }
-  adminSubmitting.value = true
-  adminErr.value = ''
-  try {
-    const resp = await fetch('/api/admin/traffic?hours=1&days=1', {
-      headers: { 'X-Admin-Token': token },
-    })
-    if (!resp.ok) {
-      adminErr.value = resp.status === 401 ? t('store.admin.bad_token') : t('store.admin.verify_failed')
-      return
-    }
-    auth.setAdminToken(token)
-    showAdminModal.value = false
-  } catch {
-    adminErr.value = t('store.network_error_retry')
-  } finally {
-    adminSubmitting.value = false
-  }
-}
-
-function closeLogin() {
-  showUserModal.value = false
-  if (!auth.isLoggedIn) showPublish.value = false
-}
-
-async function onAuthenticated(user: UserAuth) {
-  await auth.loadChallengeLikes(user.token)
-  fetchPage()
-}
-
 function togglePublish() {
   showPublish.value = !publishVisible.value
-  if (!auth.isLoggedIn) showUserModal.value = true
+  if (!auth.isLoggedIn) auth.loginOpen = true
 }
+
+watch(() => auth.loginOpen, open => {
+  if (!open && !auth.isLoggedIn) showPublish.value = false
+})
+watch(() => auth.isLoggedIn, loggedIn => {
+  if (!loggedIn) showPublish.value = false
+})
 
 async function createChallenge() {
   const title = challengeTitle.value.trim()
@@ -201,11 +144,10 @@ async function deleteChallenge(id: number) {
   try {
     const resp = await fetch(`/challenges/${id}`, {
       method: 'DELETE',
-      headers: { ...auth.bearerHeaders(), ...auth.adminHeaders() },
+      headers: auth.bearerHeaders(),
     })
     if (!resp.ok) {
       if (resp.status === 401) auth.clearUserAuth()
-      if (resp.status === 401 || resp.status === 403) auth.clearAdminToken()
       alert('❌ ' + (await resp.text()))
       return
     }
@@ -217,9 +159,10 @@ async function deleteChallenge(id: number) {
 
 async function toggleLike(id: number) {
   if (!auth.isLoggedIn) {
-    toggleUser()
+    auth.loginOpen = true
     return
   }
+  if (auth.loadingReactions) return
   const liked = auth.myChallengeLikes.has(id)
   try {
     const resp = await fetch(`/challenges/${id}/like`, {
@@ -299,10 +242,7 @@ async function postComment() {
   }
 }
 
-onMounted(async () => {
-  await auth.restoreSession('challenges')
-  await fetchPage()
-})
+onMounted(fetchPage)
 </script>
 
 <template>
@@ -311,12 +251,6 @@ onMounted(async () => {
       <h1>{{ t('challenge.title') }}</h1>
       <div class="top-bar-actions">
         <button type="button" class="btn" aria-controls="challenge-publish" :aria-expanded="publishVisible" @click="togglePublish">{{ t('challenge.post.title') }}</button>
-        <button class="btn btn-admin" :class="{ active: auth.isAdmin }" @click="toggleAdmin">
-          {{ adminBtnLabel }}
-        </button>
-        <button class="btn" :class="{ active: auth.isLoggedIn }" @click="toggleUser">
-          {{ auth.isLoggedIn ? t('challenge.hero.logged_in', { name: auth.userAuth!.username }) : t('challenge.hero.login') }}
-        </button>
       </div>
     </div>
 
@@ -413,7 +347,7 @@ onMounted(async () => {
       <div class="comment-form">
         <template v-if="!auth.isLoggedIn">
           <p style="text-align:center;color:var(--text-dim);font-size:0.84rem;margin:4px 0;">
-            <a href="javascript:void(0)" @click="showCommentsModal = false; toggleUser()" style="color:var(--accent2);">{{ t('challenge.comment_login.before') }}</a>{{ t('challenge.comment_login.after') }}
+            <a href="javascript:void(0)" @click="showCommentsModal = false; auth.loginOpen = true" style="color:var(--accent2);">{{ t('challenge.comment_login.before') }}</a>{{ t('challenge.comment_login.after') }}
           </p>
         </template>
         <template v-else>
@@ -427,32 +361,6 @@ onMounted(async () => {
     </div>
   </div>
 
-  <div class="modal-backdrop" :class="{ show: showAdminModal }" @click.self="showAdminModal = false">
-    <div class="modal" style="width: min(440px, 96vw)">
-      <div class="modal-header">
-        <h3>{{ t('store.admin.title') }}</h3>
-        <button class="modal-close" @click="showAdminModal = false">×</button>
-      </div>
-      <p class="publish-hint" style="margin-top:0;">{{ t('challenge.admin.hint') }}</p>
-      <label>{{ t('store.admin.token_placeholder') }}</label>
-      <input
-        ref="adminTokenInputRef"
-        type="password"
-        v-model="adminTokenInput"
-        :placeholder="t('store.admin.token_placeholder')"
-        @keydown.enter="confirmAdmin"
-      />
-      <div class="modal-btns">
-        <button class="btn" @click="showAdminModal = false">{{ t('common.cancel') }}</button>
-        <button class="btn btn-primary" :disabled="adminSubmitting" @click="confirmAdmin">
-          {{ adminSubmitting ? t('traffic.auth.submitting') : t('store.admin.confirm') }}
-        </button>
-      </div>
-      <div class="modal-err" v-if="adminErr">{{ adminErr }}</div>
-    </div>
-  </div>
-
-  <LoginDialog :open="showUserModal" @close="closeLogin" @authenticated="onAuthenticated" />
 </template>
 
 <style scoped>
@@ -474,11 +382,6 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-.btn-admin.active {
-  border-color: var(--accent2);
-  background: var(--accent-tint);
-  color: var(--accent2);
 }
 .challenge-rules { margin-bottom: 12px; color: var(--text-dim); font-size: .9rem; }
 .challenge-rules summary { cursor: pointer; }

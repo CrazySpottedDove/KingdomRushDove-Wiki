@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import LoginDialog from '../components/LoginDialog.vue'
-import { useAuthStore, type UserAuth } from '../stores/auth'
+import { useAuthStore } from '../stores/auth'
 import PluginCatalog from '../components/PluginCatalog.vue'
 import { mdToHtml } from '../utils/markdown'
 import { t } from '../i18n'
@@ -52,7 +51,6 @@ const catalog = ref<InstanceType<typeof PluginCatalog>>()
 const coverRevisions = ref<Record<string, number>>({})
 
 // Login modal
-const showLogin = ref(false)
 const showDonation = ref(false)
 
 async function loadProfile(signal?: AbortSignal) {
@@ -204,12 +202,8 @@ async function toggleFollowDeveloper() {
     if (resp.ok) {
       if (isFollowing) auth.myFollowedDevs.delete(targetUser.value)
       else auth.myFollowedDevs.add(targetUser.value)
-    } else if (resp.status === 401) { auth.clearUserAuth(); showLogin.value = true }
+    } else if (resp.status === 401) { auth.clearUserAuth(); auth.loginOpen = true }
   } catch { /* ignore */ }
-}
-
-async function onAuthenticated(user: UserAuth) {
-  await auth.loadDevReactionState(user.token)
 }
 
 // Edit avatar/banner
@@ -294,7 +288,6 @@ async function deleteDonationCode() {
   }
 }
 
-onMounted(() => auth.restoreSession('developer'))
 watch(targetUser, (_, __, onCleanup) => {
   const request = new AbortController()
   onCleanup(() => request.abort())
@@ -343,9 +336,7 @@ watch(targetUser, (_, __, onCleanup) => {
           </div>
         </div>
         <div class="profile-actions">
-          <button class="btn btn-user" id="pageUserBtn" @click="auth.userAuth ? auth.clearUserAuth() : (showLogin = true)">
-            {{ auth.userAuth ? t('dev.login.logged_in', { name: auth.userAuth.username }) : t('dev.login.login') }}
-          </button>
+          <button v-if="isOwnProfile" type="button" class="btn" @click="auth.clearUserAuth()">{{ t('common.logout') }}</button>
           <button v-if="auth.userAuth && !isOwnProfile"
             :class="['btn', 'btn-follow-dev', { following: auth.myFollowedDevs.has(targetUser!) }]"
             @click="toggleFollowDeveloper">
@@ -433,7 +424,7 @@ watch(targetUser, (_, __, onCleanup) => {
         </button>
       </div>
       <PluginCatalog ref="catalog" :author="targetUser" :selectable="manageMode && !!isOwnProfile"
-        v-model:selected="selectedPlugins" :cover-revisions="coverRevisions" @need-login="showLogin = true">
+        v-model:selected="selectedPlugins" :cover-revisions="coverRevisions" @need-login="auth.loginOpen = true">
         <template v-if="manageMode && isOwnProfile" #manage>
           <div id="manageToolbar" class="manage-toolbar">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
@@ -464,7 +455,6 @@ watch(targetUser, (_, __, onCleanup) => {
       </div>
     </Teleport>
 
-    <LoginDialog :open="showLogin" @close="showLogin = false" @authenticated="onAuthenticated" />
   </main>
 </template>
 

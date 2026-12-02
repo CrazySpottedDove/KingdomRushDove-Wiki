@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, reactive, watch } from 'vue'
+import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CatalogLayout from '../components/CatalogLayout.vue'
 import PluginCover from '../components/PluginCover.vue'
 import PluginCatalog from '../components/PluginCatalog.vue'
 import { CATEGORIES, getCategory } from '../utils/plugins'
-import LoginDialog from '../components/LoginDialog.vue'
-import { useAuthStore, type UserAuth } from '../stores/auth'
+import { useAuthStore } from '../stores/auth'
 import { escHtml, mdToHtml } from '../utils/markdown'
 import PluginCommentsModal from '../components/PluginCommentsModal.vue'
 import { t } from '../i18n'
@@ -23,9 +22,6 @@ const _coverHasFile = ref(false)
 const uploadStatusText = ref('')
 const uploadStatusColor = ref('')
 
-const adminTokenInput = ref('')
-const adminErr = ref('')
-const adminSubmitting = ref(false)
 const selectedPluginEntries = ref<Set<string>>(new Set())
 const batchDeprecateReason = ref('')
 const batchDeprecateStatus = ref('')
@@ -42,35 +38,8 @@ const devPluginsLoading = ref(false)
 const zipDropZoneRef = ref<HTMLElement | null>(null)
 const coverDropZoneRef = ref<HTMLElement | null>(null)
 const coverPreviewRef = ref<HTMLElement | null>(null)
-const adminTokenInputRef = ref<HTMLInputElement | null>(null)
-const showUserModal = ref(false)
 const showUpload = ref(false)
-const showAdminModal = ref(false)
 const showDeleteModal = ref(false)
-const userBtnLabel = computed(() => {
-  if (auth.userAuth) return t('dev.login.logged_in', { name: auth.userAuth.username })
-  return t('store.user.login')
-})
-const userBtnActive = computed(() => !!auth.userAuth)
-
-const adminBtnLabel = computed(() => {
-  if (auth.adminToken) return t('store.admin.exit')
-  return t('store.admin.enter')
-})
-const adminBtnActive = computed(() => !!auth.adminToken)
-
-const meBtnDisplay = computed(() => auth.userAuth ? 'inline-flex' : 'none')
-const meBtnHref = computed(() => {
-  if (auth.userAuth) return `/developer/${encodeURIComponent(auth.userAuth.username)}`
-  return '/developer/me'
-})
-const meAvatarHtml = computed(() => {
-  if (auth.userAuth) {
-    return `<img src="/api/users/${encodeURIComponent(auth.userAuth.username)}/avatar" alt="me" loading="lazy" onerror="this.parentElement.textContent='👤'" />`
-  }
-  return '👤'
-})
-
 const uploadVisible = computed(() => showUpload.value && auth.isLoggedIn)
 
 const fmtDate = (s: string | null | undefined) => s ? s.slice(0, 10) : '—'
@@ -86,8 +55,7 @@ function fetchPage() {
 }
 
 function closeModal(id: string) {
-  if (id === 'adminModal') showAdminModal.value = false
-  else if (id === 'deleteModal') showDeleteModal.value = false
+  if (id === 'deleteModal') showDeleteModal.value = false
   else if (id === 'devPluginsModal') showDevPluginsModal.value = false
 }
 
@@ -95,70 +63,17 @@ function onBackdropClick(e: MouseEvent, id: string) {
   if (e.target === e.currentTarget) closeModal(id)
 }
 
-// ── User modal ──
-function toggleUser() {
-  if (auth.userAuth) {
-    showUpload.value = false
-    auth.clearUserAuth()
-    fetchPage()
-    return
-  }
-  showUserModal.value = true
-}
-
 function toggleUpload() {
   showUpload.value = !uploadVisible.value
-  if (!auth.isLoggedIn) showUserModal.value = true
+  if (!auth.isLoggedIn) auth.loginOpen = true
 }
 
-function closeLogin() {
-  showUserModal.value = false
-  if (!auth.userAuth) showUpload.value = false
-}
-
-async function onAuthenticated(user: UserAuth) {
-  await auth.loadUserReactionState(user.token)
-  fetchPage()
-}
-
-// ── Admin modal ──
-function toggleAdmin() {
-  if (auth.adminToken) {
-    auth.clearAdminToken()
-    fetchPage()
-    return
-  }
-  adminErr.value = ''
-  adminTokenInput.value = ''
-  showAdminModal.value = true
-  nextTick(() => adminTokenInputRef.value?.focus())
-}
-
-async function confirmAdmin() {
-  const token = adminTokenInput.value.trim()
-  if (!token) {
-    adminErr.value = t('store.admin.token_required')
-    return
-  }
-  adminSubmitting.value = true
-  adminErr.value = ''
-  try {
-    const resp = await fetch('/api/admin/traffic?hours=1&days=1', {
-      headers: { 'X-Admin-Token': token },
-    })
-    if (!resp.ok) {
-      adminErr.value = resp.status === 401 ? t('store.admin.bad_token') : t('store.admin.verify_failed')
-      return
-    }
-    auth.setAdminToken(token)
-    showAdminModal.value = false
-    fetchPage()
-  } catch {
-    adminErr.value = t('store.network_error_retry')
-  } finally {
-    adminSubmitting.value = false
-  }
-}
+watch(() => auth.loginOpen, open => {
+  if (!open && !auth.isLoggedIn) showUpload.value = false
+})
+watch(() => auth.isLoggedIn, loggedIn => {
+  if (!loggedIn) showUpload.value = false
+})
 
 // ── Admin batch deprecation ──
 function selectAllCurrentPage() {
@@ -171,7 +86,7 @@ function clearPluginSelection() {
 }
 
 async function batchSetDeprecation(deprecated: boolean) {
-  if (!auth.adminToken) return
+  if (!auth.isAdmin) return
   const selected = currentItems.value.filter((p: any) => selectedPluginEntries.value.has(p.entry))
   if (!selected.length) {
     batchDeprecateStatus.value = t('store.admin.batch_none')
@@ -189,7 +104,7 @@ async function batchSetDeprecation(deprecated: boolean) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...auth.adminHeaders(),
+        ...auth.bearerHeaders(),
       },
       body: JSON.stringify({
         items: selected.map((p: any) => ({
@@ -202,7 +117,7 @@ async function batchSetDeprecation(deprecated: boolean) {
       }),
     })
     if (!resp.ok) {
-      if (resp.status === 401) auth.clearAdminToken()
+      if (resp.status === 401) auth.clearUserAuth()
       batchDeprecateStatus.value = '❌ ' + (await resp.text())
       return
     }
@@ -318,7 +233,7 @@ function openDelete(entry: string) {
 
 async function openDevPlugins() {
   if (!auth.userAuth) {
-    toggleUser()
+    auth.loginOpen = true
     return
   }
   devPluginsErr.value = ''
@@ -369,7 +284,7 @@ async function confirmDelete() {
     deleteErr.value = t('store.delete.pick_branch')
     return
   }
-  const headers = auth.adminToken ? auth.adminHeaders() : auth.bearerHeaders()
+  const headers = auth.bearerHeaders()
   try {
     const resp = await fetch(
       '/plugins/' + encodeURIComponent(entry) + '?branches=' + branches.join(','),
@@ -382,8 +297,7 @@ async function confirmDelete() {
       showDeleteModal.value = false
       await fetchPage()
     } else if (resp.status === 401) {
-      if (auth.adminToken) auth.clearAdminToken()
-      else auth.clearUserAuth()
+      auth.clearUserAuth()
       showDeleteModal.value = false
       alert(t('comments.auth_expired'))
     } else {
@@ -433,15 +347,13 @@ function initDropZones() {
 // ── Keyboard handler ──
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
-    showAdminModal.value = false
     showDeleteModal.value = false
   }
 }
 
-onMounted(async () => {
+onMounted(() => {
   document.addEventListener('keydown', onKeydown)
   initDropZones()
-  await auth.restoreSession('plugins')
 })
 onUnmounted(() => {
   document.removeEventListener('keydown', onKeydown)
@@ -579,7 +491,7 @@ function isMyPack(p: any) {
 }
 
 function canModifyPack(p: any) {
-  return !!auth.adminToken || isMyPack(p)
+  return auth.isAdmin || isMyPack(p)
 }
 
 async function fetchPacks() {
@@ -674,7 +586,7 @@ function packSetSort(mode: PackSort) {
 function packSetFilter(mode: 'all' | 'mine') {
   if (packFilter.value === mode) return
   if (mode === 'mine' && !auth.userAuth) {
-    toggleUser()
+    auth.loginOpen = true
     return
   }
   packFilter.value = mode
@@ -802,11 +714,9 @@ function packMembersHtml(members: any[]): string {
 // ── Packs: delete ──
 async function packDeleteEntry(entry: string, name: string) {
   if (!confirm(t('store.delete_pack_confirm_full', { name }))) return
-  const headers = auth.adminToken
-    ? auth.adminHeaders()
-    : auth.bearerHeaders()
-  if (!auth.adminToken && !auth.userAuth) {
-    toggleUser()
+  const headers = auth.bearerHeaders()
+  if (!auth.userAuth) {
+    auth.loginOpen = true
     return
   }
   try {
@@ -822,8 +732,7 @@ async function packDeleteEntry(entry: string, name: string) {
       packCloseModal('packCreateModal')
       fetchPacks()
     } else if (resp.status === 401) {
-      if (auth.adminToken) auth.clearAdminToken()
-      else auth.clearUserAuth()
+      auth.clearUserAuth()
       packCloseModal('packDetailModal')
       alert(t('comments.auth_expired'))
     } else {
@@ -854,7 +763,7 @@ function packResetCreateForm() {
 
 function packOpenCreateModal() {
   if (!auth.userAuth) {
-    toggleUser()
+    auth.loginOpen = true
     return
   }
   packEditEntry.value = null
@@ -865,7 +774,7 @@ function packOpenCreateModal() {
 
 async function packOpenEditModal(entry: string) {
   if (!auth.userAuth) {
-    toggleUser()
+    auth.loginOpen = true
     return
   }
   // 后端 PUT 仅接受作者 Bearer（entry 不可变），先拉详情校验并取回当前字段
@@ -1069,7 +978,7 @@ async function packCreateSubmit() {
 // ── Packs: cover upload (作者对“我的整合包”行内) ──
 function packUploadCover(entry: string) {
   if (!auth.userAuth) {
-    toggleUser()
+    auth.loginOpen = true
     return
   }
   const input = document.createElement('input')
@@ -1194,32 +1103,6 @@ watch(
           {{ t('store.upload.title') }}
         </button>
         <button v-else type="button" class="btn" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
-        <a
-          class="btn btn-me"
-          id="myProfileBtn"
-          :href="meBtnHref"
-          :style="{ display: meBtnDisplay }"
-          :title="t('store.my_profile_title')"
-        >
-          <span class="btn-me-avatar" id="myProfileAvatar" v-html="meAvatarHtml"></span>
-          <span>{{ t('store.my_profile') }}</span>
-        </a>
-        <button
-          class="btn btn-user"
-          :class="{ active: userBtnActive }"
-          id="userBtn"
-          @click="toggleUser()"
-        >
-          {{ userBtnLabel }}
-        </button>
-        <button
-          class="btn btn-admin"
-          :class="{ active: adminBtnActive }"
-          id="adminBtn"
-          @click="toggleAdmin()"
-        >
-          {{ adminBtnLabel }}
-        </button>
       </div>
     </div>
 
@@ -1271,41 +1154,49 @@ watch(
         </p>
         <p v-else-if="!packItems.length" class="catalog-status">{{ t('store.packs_empty') }}</p>
       </template>
-      <article v-for="pack in packItems" :key="pack.entry" class="plugin-card">
+      <article v-for="pack in packItems" :key="pack.entry" class="plugin-card plugin-card-link">
+        <div v-if="canModifyPack(pack)" class="card-management">
+          <button v-if="isMyPack(pack)" type="button" class="btn-sm btn-pack-cover-sm"
+            @click="packUploadCover(pack.entry)">{{ t('store.btn.cover') }}</button>
+          <button type="button" class="btn-sm btn-danger-sm"
+            :aria-label="t('common.delete') + ' ' + pack.name" @click="packDeleteEntry(pack.entry, pack.name)">{{ t('common.delete') }}</button>
+        </div>
         <PluginCover :plugin="pack" kind="pack" :revision="packCoverRevisions.get(pack.entry)" />
         <div class="card-body">
           <div class="card-meta-row">
             <span :class="['card-category', 'cat-' + getCategory(pack.category || 'other').slug]">
               {{ getCategory(pack.category || 'other').icon }} {{ getCategory(pack.category || 'other').name }}
             </span>
-            <span class="card-stats" :title="t('store.plugin_count')">🧩 {{ t('store.plugin_count_value', { count: pack.plugin_count || 0 }) }}</span>
+            <time class="card-date" :datetime="pack.published_at?.slice(0, 10) || undefined" :title="t('dev.field.published')">
+              {{ fmtDate(pack.published_at) }}
+            </time>
           </div>
           <h3 class="card-title" :title="pack.name">
-            <button type="button" @click="packShowDetail(pack.entry)">{{ pack.name }}</button>
+            <button type="button" class="card-detail-link" @click="packShowDetail(pack.entry)">{{ pack.name }}</button>
           </h3>
           <div class="card-author">
-            <RouterLink :to="{ name: 'developer', params: { username: pack.by } }" class="author-avatar-link">
-              <img :src="'/api/users/' + encodeURIComponent(pack.by) + '/avatar'" :alt="pack.by" loading="lazy"
-                @error="($event.target as HTMLImageElement).hidden = true" />
+            <RouterLink :to="{ name: 'developer', params: { username: pack.by } }" class="card-author-profile">
+              <span class="author-avatar-link">
+                <img :src="'/api/users/' + encodeURIComponent(pack.by) + '/avatar'" alt="" loading="lazy"
+                  @error="($event.target as HTMLImageElement).hidden = true" />
+              </span>
+              {{ pack.by }}
             </RouterLink>
-            <RouterLink :to="{ name: 'developer', params: { username: pack.by } }">{{ pack.by }}</RouterLink>
             <span class="card-version">v{{ pack.version }}</span>
+            <span class="card-version" :title="t('store.plugin_count')">🧩 {{ t('store.plugin_count_value', { count: pack.plugin_count || 0 }) }}</span>
           </div>
           <p class="card-desc">{{ pack.desc || t('store.no_desc') }}</p>
         </div>
         <div class="card-footer">
-          <div class="card-stats">
-            <span :title="t('dev.field.downloads')">⬇ {{ pack.downloads || 0 }}</span>
-            <span :title="t('common.comments')">💬 {{ pack.comment_count || 0 }}</span>
-            <span :title="t('dev.field.published')">📅 {{ fmtDate(pack.published_at) }}</span>
-          </div>
-          <div class="card-actions">
-            <button type="button" class="btn-sm btn-detail-sm" @click="packShowDetail(pack.entry)">📄 {{ t('dev.detail') }}</button>
-            <button type="button" class="btn-sm btn-comment-sm" @click="packShowComments(pack.entry)">💬 {{ t('common.comments') }}</button>
-            <button v-if="isMyPack(pack)" type="button" class="btn-sm btn-pack-cover-sm"
-              @click="packUploadCover(pack.entry)">{{ t('store.btn.cover') }}</button>
-            <button v-if="canModifyPack(pack)" type="button" class="btn-sm btn-danger-sm"
-              @click="packDeleteEntry(pack.entry, pack.name)">{{ t('common.delete') }}</button>
+          <div class="card-activity pack-card-activity">
+            <a class="card-action" :href="'/packs/download/' + encodeURIComponent(pack.entry) + '.zip'">
+              <span><span aria-hidden="true">⬇</span> {{ pack.downloads || 0 }}</span>
+              <span>{{ t('common.download') }}</span>
+            </a>
+            <button type="button" class="card-action" @click="packShowComments(pack.entry)">
+              <span><span aria-hidden="true">💬</span> {{ pack.comment_count || 0 }}</span>
+              <span>{{ t('common.comments') }}</span>
+            </button>
           </div>
         </div>
       </article>
@@ -1377,7 +1268,7 @@ watch(
     </section>
 
     <PluginCatalog v-show="storeView === 'plugins'" ref="catalog" v-model:selected="selectedPluginEntries"
-      :selectable="auth.isAdmin" @need-login="showUserModal = true" @delete="openDelete($event.entry)">
+      :selectable="auth.isAdmin" @need-login="auth.loginOpen = true" @delete="openDelete($event.entry)">
       <template #tools>
         <router-link class="rank-link" to="/plugins/rank">{{ t('rank.store_link') }} <span aria-hidden="true">↗</span></router-link>
       </template>
@@ -1422,47 +1313,6 @@ watch(
     </PluginCatalog>
 
     <!-- ══ MODALS ══ -->
-
-    <LoginDialog :open="showUserModal" @close="closeLogin" @authenticated="onAuthenticated" />
-
-    <!-- Admin modal -->
-    <div
-      class="modal-backdrop"
-      :class="{ show: showAdminModal }"
-      id="adminModal"
-      @click="onBackdropClick($event, 'adminModal')"
-    >
-      <div class="modal">
-        <div class="modal-header">
-          <h3>{{ t('store.admin.title') }}</h3>
-          <button class="modal-close" @click="closeModal('adminModal')">×</button>
-        </div>
-        <p
-          style="
-            margin: 0 0 12px;
-            font-size: 0.85rem;
-            color: var(--text-dim);
-          "
-        >
-          {{ t('store.admin.hint') }}
-        </p>
-        <input
-          type="password"
-          id="adminTokenInput"
-          ref="adminTokenInputRef"
-          v-model="adminTokenInput"
-          :placeholder="t('store.admin.token_placeholder')"
-          @keydown.enter="confirmAdmin()"
-        />
-        <div class="modal-btns">
-          <button class="btn" @click="closeModal('adminModal')">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" :disabled="adminSubmitting" @click="confirmAdmin()">
-            {{ adminSubmitting ? t('traffic.auth.submitting') : t('store.admin.confirm') }}
-          </button>
-        </div>
-        <div class="modal-err" id="adminErr">{{ adminErr }}</div>
-      </div>
-    </div>
 
     <!-- Dev branch plugins modal -->
     <div
@@ -1709,7 +1559,7 @@ watch(
       :plugin-author="packAuthorOfEntry(packCommentEntry)"
       @close="showPackCommentsModal = false"
       @count-change="onPackCommentCountChange"
-      @need-login="toggleUser"
+      @need-login="auth.loginOpen = true"
     />
   </div>
   <!-- /.page-wrap -->
@@ -1743,41 +1593,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   gap: 8px;
   flex-shrink: 0;
 }
-:where(.plugin-store) .btn-me {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding-right: 10px;
-}
-:where(.plugin-store) .btn-me-avatar {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  background: var(--surface-inset);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.8rem;
-}
-:where(.plugin-store) .btn-me-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-:where(.plugin-store) .btn-admin.active {
-  background: var(--warn-tint);
-  border-color: var(--warn);
-  color: var(--warn);
-}
-:where(.plugin-store) .btn-user.active {
-  background: var(--success-tint);
-  border-color: var(--accent2);
-  color: var(--accent2);
-}
-
 /* ── Upload box ────────────────────────────────── */
 :where(.plugin-store) .upload-box {
   border: 2px dashed var(--border);

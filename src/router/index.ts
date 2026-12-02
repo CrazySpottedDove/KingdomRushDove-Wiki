@@ -55,6 +55,11 @@ const router = createRouter({
       component: () => import('../views/DeveloperProfile.vue'),
     },
     {
+      path: '/messages',
+      name: 'messages',
+      component: () => import('../views/MessagesPage.vue'),
+    },
+    {
       path: '/_assets',
       name: 'assets',
       component: () => import('../views/FileListPage.vue'),

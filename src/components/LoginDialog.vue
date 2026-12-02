@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
 import SiteDialog from './SiteDialog.vue'
-import { useAuthStore, type UserAuth } from '../stores/auth'
+import { useAuthStore } from '../stores/auth'
 import { t } from '../i18n'
 
 const props = defineProps<{ open: boolean }>()
-const emit = defineEmits<{ close: []; authenticated: [user: UserAuth] }>()
+const emit = defineEmits<{ close: [] }>()
 const auth = useAuthStore()
 const mode = ref<'login' | 'register'>('login')
 const username = ref('')
@@ -53,11 +53,10 @@ async function submit() {
       error.value = (await reply.text()) || t('common.load_failed')
       return
     }
-    const user: UserAuth = await reply.json()
+    const user = await reply.json()
     if (controller.signal.aborted) return
-    auth.setUserAuth(user.username, user.token)
+    auth.setUserAuth(user)
     emit('close')
-    emit('authenticated', user)
   } catch {
     if (!controller.signal.aborted) error.value = t('common.network_error')
   } finally {

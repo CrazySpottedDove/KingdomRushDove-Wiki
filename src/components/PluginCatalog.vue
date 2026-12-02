@@ -3,10 +3,10 @@ import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import CatalogLayout from './CatalogLayout.vue'
 import PluginCover from './PluginCover.vue'
-import PluginReactions from './PluginReactions.vue'
+import PluginActions from './PluginActions.vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
-import { CATEGORIES, downloadPluginUrl, getCategory, type Plugin, type PluginBranch } from '../utils/plugins'
+import { CATEGORIES, getCategory, type Plugin, type PluginBranch } from '../utils/plugins'
 
 const props = defineProps<{ author?: string; selectable?: boolean; coverRevisions?: Record<string, number> }>()
 const selected = defineModel<Set<string>>('selected', { required: true })
@@ -77,6 +77,10 @@ async function reload() {
 function searchChanged() {
   clearTimeout(searchTimer)
   searchTimer = setTimeout(() => update({}), 300)
+}
+
+function canDelete(plugin: Plugin) {
+  return !props.author && (auth.isAdmin || auth.userAuth?.username === plugin.by)
 }
 
 function detailTo(plugin: Plugin, comments = false) {
@@ -154,31 +158,38 @@ defineExpose({ reload, items, branch })
       </p>
       <p v-else-if="!items.length" class="catalog-status">{{ t('store.empty.plugins') }}</p>
     </template>
-    <article v-for="plugin in items" :key="plugin.entry" class="plugin-card"
+    <article v-for="plugin in items" :key="plugin.entry" class="plugin-card plugin-card-link"
       :class="{ 'plugin-card-deprecated': plugin.deprecated, 'plugin-card-selected': selected.has(plugin.entry) }">
-      <label v-if="selectable" class="card-select" :title="t('store.admin.select_plugin')">
-        <input v-model="selected" type="checkbox" :value="plugin.entry"
-          :aria-label="t('store.admin.select_plugin') + ' ' + plugin.name" />
-      </label>
+      <div v-if="selectable || canDelete(plugin)" class="card-management">
+        <button v-if="canDelete(plugin)" type="button" class="btn-sm btn-danger-sm"
+          :aria-label="t('common.delete') + ' ' + plugin.name" @click="emit('delete', plugin)">{{ t('common.delete') }}</button>
+        <label v-if="selectable" class="card-select" :title="t('store.admin.select_plugin')">
+          <input v-model="selected" type="checkbox" :value="plugin.entry"
+            :aria-label="t('store.admin.select_plugin') + ' ' + plugin.name" />
+        </label>
+      </div>
       <PluginCover :plugin="plugin" :revision="coverRevisions?.[plugin.entry]" />
       <div class="card-body">
         <div class="card-meta-row">
           <span :class="['card-category', 'cat-' + plugin.category]">
             {{ getCategory(plugin.category).icon }} {{ getCategory(plugin.category).name }}
           </span>
-          <PluginReactions :plugin="plugin" @need-login="emit('need-login')" @like-count="plugin.like_count = $event" />
+          <time class="card-date" :datetime="plugin.published_at?.slice(0, 10) || undefined" :title="t('dev.field.published')">
+            {{ plugin.published_at?.slice(0, 10) || '—' }}
+          </time>
         </div>
-        <h3 class="card-title" :title="plugin.name"><RouterLink :to="detailTo(plugin)">{{ plugin.name }}</RouterLink></h3>
+        <h3 class="card-title" :title="plugin.name"><RouterLink class="card-detail-link" :to="detailTo(plugin)">{{ plugin.name }}</RouterLink></h3>
         <div v-if="plugin.deprecated" class="card-deprecated-badge">
           ⛔ {{ t('store.deprecated.label') }}
-          <RouterLink class="deprecated-reason-link" :to="detailTo(plugin)">{{ t('store.deprecated.view_reason') }}</RouterLink>
         </div>
         <div class="card-author">
-          <RouterLink :to="{ name: 'developer', params: { username: plugin.by } }" class="author-avatar-link">
-            <img :src="'/api/users/' + encodeURIComponent(plugin.by) + '/avatar'" :alt="plugin.by" loading="lazy"
-              @error="($event.target as HTMLImageElement).hidden = true" />
+          <RouterLink :to="{ name: 'developer', params: { username: plugin.by } }" class="card-author-profile">
+            <span class="author-avatar-link">
+              <img :src="'/api/users/' + encodeURIComponent(plugin.by) + '/avatar'" alt="" loading="lazy"
+                @error="($event.target as HTMLImageElement).hidden = true" />
+            </span>
+            {{ plugin.by }}
           </RouterLink>
-          <RouterLink :to="{ name: 'developer', params: { username: plugin.by } }">{{ plugin.by }}</RouterLink>
           <span class="card-version">v{{ plugin.version }}</span>
           <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ plugin.branch }}</span>
           <span v-if="plugin.branch === 'dev' && plugin.release_version" class="card-release-version">
@@ -188,19 +199,8 @@ defineExpose({ reload, items, branch })
         <p class="card-desc">{{ plugin.desc }}</p>
       </div>
       <div class="card-footer">
-        <div class="card-stats">
-          <span :title="t('dev.field.downloads')">⬇ {{ plugin.downloads }}</span>
-          <span :title="t('common.comments')">💬 {{ plugin.comment_count || 0 }}</span>
-          <span :title="t('dev.field.published')">📅 {{ plugin.published_at?.slice(0, 10) || '—' }}</span>
-        </div>
-        <div class="card-actions">
-          <RouterLink class="btn-sm btn-detail-sm" :to="detailTo(plugin)">📄 {{ t('dev.detail') }}</RouterLink>
-          <RouterLink class="btn-sm btn-comment-sm" :to="detailTo(plugin, true)">💬 {{ t('common.comments') }}</RouterLink>
-          <a v-if="!plugin.deprecated" class="btn-sm btn-download-sm" :href="downloadPluginUrl(plugin)">⬇ {{ t('common.download') }}</a>
-          <button v-else type="button" class="btn-sm btn-download-sm" disabled>⛔ {{ t('store.deprecated.label') }}</button>
-          <button v-if="!author && (auth.isAdmin || auth.userAuth?.username === plugin.by)" type="button"
-            class="btn-sm btn-danger-sm" @click="emit('delete', plugin)">{{ t('common.delete') }}</button>
-        </div>
+        <PluginActions :plugin="plugin" :comments-to="detailTo(plugin, true)" @need-login="emit('need-login')"
+          @like-count="plugin.like_count = $event" @favorite-count="plugin.favorite_count = $event" />
       </div>
     </article>
   </CatalogLayout>

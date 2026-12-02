@@ -1,14 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import LoginDialog from '../components/LoginDialog.vue'
 import PluginCommentsModal from '../components/PluginCommentsModal.vue'
 import PluginCover from '../components/PluginCover.vue'
-import PluginReactions from '../components/PluginReactions.vue'
+import PluginActions from '../components/PluginActions.vue'
 import { t } from '../i18n'
-import { useAuthStore, type UserAuth } from '../stores/auth'
+import { useAuthStore } from '../stores/auth'
 import { mdToHtml } from '../utils/markdown'
-import { downloadPluginUrl, getCategory, type Plugin } from '../utils/plugins'
+import { getCategory, type Plugin } from '../utils/plugins'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,7 +30,6 @@ const readmeFailed = ref(false)
 const showComments = ref(false)
 const introductionSection = ref<HTMLElement>()
 const commentsSection = ref<HTMLElement>()
-const showLogin = ref(false)
 const deleting = ref(false)
 const deleteError = ref('')
 const copyStatus = ref('')
@@ -129,11 +127,10 @@ async function deletePlugin() {
   try {
     const resp = await fetch(`/plugins/${encodeURIComponent(item.entry)}?branches=${item.branch}`, {
       method: 'DELETE',
-      headers: auth.isAdmin ? auth.adminHeaders() : auth.bearerHeaders(),
+      headers: auth.bearerHeaders(),
     })
     if (resp.status === 401) {
-      if (auth.isAdmin) auth.clearAdminToken()
-      else auth.clearUserAuth()
+      auth.clearUserAuth()
       deleteError.value = t('comments.auth_expired')
     } else if (!resp.ok) {
       deleteError.value = await resp.text()
@@ -147,10 +144,6 @@ async function deletePlugin() {
   }
 }
 
-async function onAuthenticated(user: UserAuth) {
-  await auth.loadUserReactionState(user.token)
-}
-onMounted(() => auth.restoreSession())
 </script>
 
 <template>
@@ -165,7 +158,7 @@ onMounted(() => auth.restoreSession())
           </button>
           <button type="button" class="btn" :aria-pressed="showComments" aria-controls="detail-comments"
             @click="openComments">
-            {{ t('common.comments') }} <span>{{ plugin.comment_count || 0 }}</span>
+            {{ t('common.comments') }}
           </button>
         </template>
       </nav>
@@ -183,6 +176,8 @@ onMounted(() => auth.restoreSession())
               <div class="detail-tags">
                 <span :class="['card-category', 'cat-' + plugin.category]">{{ category.icon }} {{ category.name }}</span>
                 <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ t(`store.branch.${plugin.branch}` as const) }}</span>
+                <button v-if="auth.isAdmin || auth.userAuth?.username === plugin.by" type="button"
+                  class="btn-sm btn-danger-sm detail-delete" :disabled="deleting" @click="deletePlugin">{{ t('common.delete') }}</button>
               </div>
               <h1>{{ plugin.name }}</h1>
               <RouterLink :to="{ name: 'developer', params: { username: plugin.by } }" class="detail-author">
@@ -196,19 +191,11 @@ onMounted(() => auth.restoreSession())
                 <div v-if="plugin.branch === 'dev' && plugin.release_version">
                   <dt>{{ t('store.field.release_version') }}</dt><dd>{{ plugin.release_version }}</dd>
                 </div>
-                <div><dt>{{ t('dev.field.downloads') }}</dt><dd>{{ plugin.downloads }}</dd></div>
                 <div><dt>{{ t('dev.field.published') }}</dt><dd>{{ plugin.published_at?.slice(0, 10) || '—' }}</dd></div>
               </dl>
-              <div class="detail-actions">
-                <button type="button" class="btn" aria-controls="detail-comments-body" :aria-expanded="showComments" @click="openComments">
-                  💬 {{ t('common.comments') }} {{ plugin.comment_count || 0 }}
-                </button>
-                <a v-if="!plugin.deprecated" class="btn btn-primary" :href="downloadPluginUrl(plugin)">⬇ {{ t('common.download') }}</a>
-                <button v-else type="button" class="btn" disabled>⛔ {{ t('store.deprecated.label') }}</button>
-                <PluginReactions :plugin="plugin" labeled @need-login="showLogin = true" @like-count="plugin.like_count = $event" />
-                <button v-if="auth.isAdmin || auth.userAuth?.username === plugin.by" type="button"
-                  class="btn btn-danger" :disabled="deleting" @click="deletePlugin">{{ t('common.delete') }}</button>
-              </div>
+              <PluginActions :plugin="plugin" :comments-open="showComments" @open-comments="openComments"
+                @need-login="auth.loginOpen = true" @like-count="plugin.like_count = $event"
+                @favorite-count="plugin.favorite_count = $event" />
               <p v-if="deleteError" class="detail-error" role="alert">{{ deleteError }}</p>
             </div>
           </section>
@@ -244,14 +231,13 @@ onMounted(() => auth.restoreSession())
             <div id="detail-comments-body">
               <PluginCommentsModal :key="plugin.entry" v-model="showComments" inline :entry="plugin.entry"
                 :plugin-name="plugin.name" :plugin-author="plugin.by"
-                @count-change="(_, count) => { if (plugin) plugin.comment_count = count }" @need-login="showLogin = true" />
+                @count-change="(_, count) => { if (plugin) plugin.comment_count = count }" @need-login="auth.loginOpen = true" />
             </div>
           </section>
         </template>
       </div>
     </div>
 
-    <LoginDialog :open="showLogin" @close="showLogin = false" @authenticated="onAuthenticated" />
   </main>
 </template>
 
@@ -262,7 +248,7 @@ onMounted(() => auth.restoreSession())
 .detail-overview :deep(.card-cover) { border: 1px solid var(--border); border-radius: 10px; align-self: start; }
 .detail-overview :deep(.card-cover img) { object-fit: contain; }
 .detail-summary h1 { font-size: clamp(1.45rem, 4vw, 2.25rem); line-height: 1.2; margin: 8px 0; color: var(--text-strong); }
-.detail-tags, .detail-actions, .detail-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.detail-tags, .detail-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
 .detail-author { color: var(--accent2); display: inline-flex; align-items: center; gap: 7px; }
 .detail-author img[hidden] { display: none; }
 .detail-author img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; background: var(--surface); }
@@ -270,8 +256,7 @@ onMounted(() => auth.restoreSession())
 .detail-facts { gap: 8px 22px; margin: 12px 0; }
 .detail-facts dt { font-size: .8rem; color: var(--text-dim); }
 .detail-facts dd { font-weight: 600; margin: 0; }
-.detail-actions :deep(.liked) { color: var(--danger); }
-.detail-actions :deep(.favorited) { color: #ffd700; }
+.detail-delete { margin-inline-start: auto; }
 .detail-error { color: var(--danger); }
 .detail-deprecated, .detail-readme, .detail-comments { margin-top: 16px; padding: clamp(10px, 2vw, 20px); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .detail-deprecated { border-color: var(--danger); }
@@ -311,7 +296,6 @@ onMounted(() => auth.restoreSession())
   }
   .detail-navigation .btn:hover { border-color: var(--border); background: var(--surface); }
   .detail-navigation .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); }
-  .detail-navigation span { color: var(--text-dim); font-variant-numeric: tabular-nums; }
   .detail-overview { grid-template-columns: minmax(0, clamp(240px, 32vw, 620px)) minmax(0, 1fr); }
   .detail-description { max-width: 100ch; }
   .detail-readme { padding: 0; border: 0; border-radius: 0; background: transparent; }

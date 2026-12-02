@@ -2,170 +2,94 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { getCookie, setCookie, deleteCookie } from '../utils/cookies'
 
-export interface UserAuth {
+interface UserAuth {
   username: string
   token: string
+  is_admin?: boolean
 }
 
 export const useAuthStore = defineStore('auth', () => {
   const userAuth = ref<UserAuth | null>(null)
-  const adminToken = ref<string | null>(null)
-  const myLikes = ref<Set<string>>(new Set())
-  const myChallengeLikes = ref<Set<number>>(new Set())
-  const myFollows = ref<Set<string>>(new Set())
-  const myFollowedDevs = ref<Set<string>>(new Set())
+  const loginOpen = ref(false)
+  const restoring = ref(true)
+  const loadingReactions = ref(false)
+  const myLikes = ref(new Set<string>())
+  const myChallengeLikes = ref(new Set<number>())
+  const myFollows = ref(new Set<string>())
+  const myFollowedDevs = ref(new Set<string>())
 
   const isLoggedIn = computed(() => userAuth.value !== null)
-  const isAdmin = computed(() => adminToken.value !== null)
+  const isAdmin = computed(() => userAuth.value?.is_admin === true)
 
   function bearerHeaders(): Record<string, string> {
-    return userAuth.value
-      ? { Authorization: 'Bearer ' + userAuth.value.token }
-      : {}
+    return userAuth.value ? { Authorization: 'Bearer ' + userAuth.value.token } : {}
   }
 
-  function adminHeaders(): Record<string, string> {
-    return adminToken.value ? { 'X-Admin-Token': adminToken.value } : {}
+  function setUserAuth(user: UserAuth) {
+    setCookie('krd_user', JSON.stringify({ username: user.username, token: user.token }), 30)
+    void useSession(user)
   }
 
-  function setUserAuth(username: string, token: string) {
-    userAuth.value = { username, token }
-    setCookie('krd_user', JSON.stringify({ username, token }), 30)
+  async function useSession(user: UserAuth) {
+    userAuth.value = user
+    const headers = bearerHeaders()
+    loadingReactions.value = true
+    async function loadList<T>(path: string, list: Set<T>) {
+      const response = await fetch(path, { headers })
+      if (!response.ok) return
+      const entries: T[] = await response.json()
+      if (userAuth.value?.token !== user.token) return
+      for (const entry of entries) list.add(entry)
+    }
+    await Promise.allSettled([
+      loadList('/plugins/my_likes', myLikes.value),
+      loadList('/plugins/my_follows', myFollows.value),
+      loadList('/challenges/my_likes', myChallengeLikes.value),
+      loadList('/developers/my_follows', myFollowedDevs.value),
+    ])
+    if (userAuth.value?.token === user.token) loadingReactions.value = false
   }
 
   function clearUserAuth() {
     if (userAuth.value) {
-      fetch('/plugins/logout', {
-        method: 'POST',
-        headers: bearerHeaders(),
-      }).catch(() => {})
+      fetch('/plugins/logout', { method: 'POST', headers: bearerHeaders() }).catch(() => {})
     }
-    resetUserSession()
-    clearAdminToken()
-  }
-
-  function resetUserSession() {
     userAuth.value = null
-    myLikes.value = new Set()
-    myChallengeLikes.value = new Set()
-    myFollows.value = new Set()
-    myFollowedDevs.value = new Set()
+    loadingReactions.value = false
+    myLikes.value.clear()
+    myChallengeLikes.value.clear()
+    myFollows.value.clear()
+    myFollowedDevs.value.clear()
     deleteCookie('krd_user')
   }
 
-  function setAdminToken(token: string) {
-    adminToken.value = token
-    setCookie('krd_admin', token, 30)
-  }
-
-  function clearAdminToken() {
-    adminToken.value = null
+  async function restoreSession() {
     deleteCookie('krd_admin')
-  }
-
-  function readSavedUser(): UserAuth | null {
     try {
-      const saved = JSON.parse(getCookie('krd_user') ?? 'null')
-      return typeof saved?.username === 'string' && typeof saved?.token === 'string' ? saved : null
-    } catch {
-      return null
-    }
-  }
-
-  function isCurrentToken(token: string) {
-    return (userAuth.value?.token ?? readSavedUser()?.token) === token
-  }
-
-  function checkReactionResponses(token: string, responses: Response[]) {
-    if (!isCurrentToken(token)) return false
-    if (responses.some(response => response.status === 401)) {
-      resetUserSession()
-      return false
-    }
-    return responses.every(response => response.ok)
-  }
-
-  async function loadUserReactionState(token: string): Promise<boolean> {
-    const headers = { Authorization: 'Bearer ' + token }
-    try {
-      const responses = await Promise.all([
-        fetch('/plugins/my_likes', { headers }),
-        fetch('/plugins/my_follows', { headers }),
-      ])
-      if (!checkReactionResponses(token, responses)) return false
-      const [likes, follows] = await Promise.all(responses.map(response => response.json()))
-      if (!isCurrentToken(token)) return false
-      myLikes.value = new Set(likes)
-      myFollows.value = new Set(follows)
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  async function loadDevReactionState(token: string): Promise<boolean> {
-    const loadReactions = loadUserReactionState(token)
-    try {
-      const response = await fetch('/developers/my_follows', {
-        headers: { Authorization: 'Bearer ' + token },
+      const cookie = getCookie('krd_user')
+      const saved = JSON.parse(cookie ?? 'null')
+      if (typeof saved?.token !== 'string') return
+      const response = await fetch('/api/session', {
+        headers: { Authorization: 'Bearer ' + saved.token },
+        cache: 'no-store',
       })
-      if (response.ok) {
-        const follows = await response.json()
-        if (isCurrentToken(token)) myFollowedDevs.value = new Set(follows)
+      if (userAuth.value || getCookie('krd_user') !== cookie) return
+      if (response.status === 401) {
+        deleteCookie('krd_user')
+      } else if (response.ok) {
+        const user = await response.json()
+        if (!userAuth.value && getCookie('krd_user') === cookie) {
+          void useSession({ ...user, token: saved.token })
+        }
       }
-    } catch { /* Plugin reactions can still load independently. */ }
-    return loadReactions
-  }
-
-  async function loadChallengeLikes(token: string): Promise<boolean> {
-    try {
-      const response = await fetch('/challenges/my_likes', {
-        headers: { Authorization: 'Bearer ' + token },
-      })
-      if (!checkReactionResponses(token, [response])) return false
-      const likes = await response.json()
-      if (!isCurrentToken(token)) return false
-      myChallengeLikes.value = new Set(likes)
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  async function restoreSession(type: 'plugins' | 'challenges' | 'developer' = 'plugins') {
-    const savedAdmin = getCookie('krd_admin')
-    if (savedAdmin) adminToken.value = savedAdmin
-
-    const savedUser = readSavedUser()
-    if (!savedUser) return
-    const load = {
-      plugins: loadUserReactionState,
-      challenges: loadChallengeLikes,
-      developer: loadDevReactionState,
-    }[type]
-    if (await load(savedUser.token) && isCurrentToken(savedUser.token) && !userAuth.value) {
-      userAuth.value = savedUser
+    } catch { /* The user can still sign in if the saved session fails to load. */ }
+    finally {
+      restoring.value = false
     }
   }
 
   return {
-    userAuth,
-    adminToken,
-    myLikes,
-    myChallengeLikes,
-    myFollows,
-    myFollowedDevs,
-    isLoggedIn,
-    isAdmin,
-    bearerHeaders,
-    adminHeaders,
-    setUserAuth,
-    clearUserAuth,
-    setAdminToken,
-    clearAdminToken,
-    loadUserReactionState,
-    loadDevReactionState,
-    loadChallengeLikes,
-    restoreSession,
+    userAuth, loginOpen, restoring, loadingReactions, myLikes, myChallengeLikes, myFollows, myFollowedDevs,
+    isLoggedIn, isAdmin, bearerHeaders, setUserAuth, clearUserAuth, restoreSession,
   }
 })

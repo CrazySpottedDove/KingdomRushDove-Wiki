@@ -58,7 +58,7 @@ function renderCommentItemHtml(c: any, isReply: boolean, pluginAuthor: string): 
   const [tagCls, tagLabel] = tagMap[c.tag] || tagMap.general
   const resolvedBadge = c.tag === 'bug' && c.resolved
     ? '<span class="resolved-badge">' + t('comments.resolved') + '</span>' : ''
-  const canDel = auth.adminToken ||
+  const canDel = auth.isAdmin ||
     (auth.userAuth && (auth.userAuth.username === c.username || auth.userAuth.username === pluginAuthor))
   const canResolve = !isReply && c.tag === 'bug' && auth.userAuth && auth.userAuth.username === pluginAuthor
   const delBtn = canDel
@@ -264,7 +264,7 @@ async function submitReply(entry: string, parentId: number) {
 
 async function deleteCmt(entry: string, id: number) {
   if (!confirm(t('comments.delete_confirm'))) return
-  const headers = auth.adminToken ? auth.adminHeaders() : auth.bearerHeaders()
+  const headers = auth.bearerHeaders()
   try {
     const resp = await fetch(base.value + `/${encodeURIComponent(entry)}/comments/${id}`, {
       method: 'DELETE',
@@ -274,8 +274,7 @@ async function deleteCmt(entry: string, id: number) {
       await load()
       if (!props.inline) emit('count-change', entry, comments.value.length)
     } else if (resp.status === 401) {
-      if (auth.adminToken) auth.clearAdminToken()
-      else auth.clearUserAuth()
+      auth.clearUserAuth()
       alert(t('comments.auth_expired'))
     } else {
       alert('❌ ' + (await resp.text()))

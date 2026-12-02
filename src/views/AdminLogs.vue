@@ -66,9 +66,6 @@ const lines = ref(200)
 const data = ref<LogResponse | null>(null)
 const loading = ref(false)
 const error = ref('')
-const adminTokenInput = ref('')
-const adminSubmitting = ref(false)
-const adminError = ref('')
 const devProgress = ref<CheckProgress | null>(null)
 const masterProgress = ref<CheckProgress | null>(null)
 let progressTimer: number | undefined
@@ -180,7 +177,7 @@ async function load() {
 }
 
 async function deleteLog() {
-  if (!auth.adminToken || !data.value) return
+  if (!auth.isAdmin || !data.value) return
   const when = isCheckLog.value ? data.value.path : date.value
   const label = `${kindLabel()} ${when}`
   if (!window.confirm(t('logs.delete_confirm', { target: label }))) return
@@ -191,12 +188,12 @@ async function deleteLog() {
     if (!isCheckLog.value) url += `&date=${date.value}`
     const resp = await fetch(url, {
       method: 'DELETE',
-      headers: auth.adminHeaders(),
+      headers: auth.bearerHeaders(),
     })
     if (!resp.ok) {
       if (resp.status === 401) {
-        auth.clearAdminToken()
-        error.value = t('traffic.bad_token')
+        auth.clearUserAuth()
+        error.value = t('comments.auth_expired')
       } else {
         error.value = t('logs.delete_failed')
       }
@@ -207,32 +204,6 @@ async function deleteLog() {
     error.value = t('common.network_error')
   } finally {
     loading.value = false
-  }
-}
-
-async function submitAdmin() {
-  const token = adminTokenInput.value.trim()
-  if (!token) {
-    adminError.value = t('traffic.token_required')
-    return
-  }
-  adminSubmitting.value = true
-  adminError.value = ''
-  try {
-    const resp = await fetch('/api/admin/traffic?hours=1&days=1', {
-      headers: { 'X-Admin-Token': token },
-    })
-    if (!resp.ok) {
-      adminError.value = resp.status === 401 ? t('traffic.bad_token') : t('common.load_failed')
-      return
-    }
-    auth.setAdminToken(token)
-    adminTokenInput.value = ''
-    await load()
-  } catch {
-    adminError.value = t('common.network_error')
-  } finally {
-    adminSubmitting.value = false
   }
 }
 
@@ -340,20 +311,6 @@ onUnmounted(() => {
       <span v-if="kind === 'metrics'" style="color:var(--text-dim);font-size:.9rem">按所选日期的全部采样记录聚合</span>
     </div>
 
-    <div v-if="!auth.isAdmin" class="admin-bar">
-      <span>{{ t('logs.admin_hint') }}</span>
-      <input
-        v-model="adminTokenInput"
-        type="password"
-        :placeholder="t('store.admin.token_placeholder')"
-        @keydown.enter="submitAdmin"
-      />
-      <button class="btn" :disabled="adminSubmitting" @click="submitAdmin">
-        {{ adminSubmitting ? t('traffic.auth.submitting') : t('store.admin.confirm') }}
-      </button>
-      <span v-if="adminError" style="color:var(--danger)">{{ adminError }}</span>
-    </div>
-
     <div v-if="error" class="notice" style="margin:12px 0;color:var(--danger)">{{ error }}</div>
     <div v-if="loading && !data" style="padding:40px;text-align:center;color:var(--text-dim)">{{ t('common.loading') }}</div>
 
@@ -406,22 +363,6 @@ onUnmounted(() => {
   color: var(--text-strong);
 }
 .log-date {
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-}
-.admin-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-  margin: 8px 0 12px;
-  color: var(--text-dim);
-  font-size: .9rem;
-}
-.admin-bar input {
   padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid var(--border);

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { computed, ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import MessageNavLink from './MessageNavLink.vue'
 import { useAuthStore } from '../stores/auth'
+import { useMessagesStore } from '../stores/messages'
 import { useI18n, type Locale } from '../i18n'
 
 const links = [
@@ -19,8 +19,12 @@ const visitCount = ref('—')
 const menuOpen = ref(false)
 const menuButton = ref<HTMLButtonElement | null>(null)
 const auth = useAuthStore()
+const inbox = useMessagesStore()
 const route = useRoute()
 const { t, locale, setLocale, locales } = useI18n()
+const profileLabel = computed(() => inbox.unread
+  ? t('store.my_profile') + ' · ' + t('store.notif.unread', { count: inbox.unread })
+  : t('store.my_profile'))
 const palettes = ['classic', 'pine', 'ember', 'ocean', 'amber', 'lavender', 'sunset', 'matcha', 'mono', 'light', 'sakura'] as const
 const palette = ref<(typeof palettes)[number]>('classic')
 const paletteStorageKey = 'krdove_palette'
@@ -92,15 +96,15 @@ onMounted(async () => {
           <span class="visit-count">{{ t('nav.visits', { count: visitCount }) }}</span>
         </div>
         <div class="account-tools">
-          <MessageNavLink />
           <RouterLink v-if="auth.userAuth" class="account-link"
             :to="{ name: 'developer', params: { username: auth.userAuth.username } }"
-            :title="t('store.my_profile')" :aria-label="t('store.my_profile')">
+            :title="profileLabel" :aria-label="profileLabel">
             <span class="account-avatar">
               <span aria-hidden="true">👤</span>
               <img :key="auth.userAuth.username" :src="'/api/users/' + encodeURIComponent(auth.userAuth.username) + '/avatar'" alt=""
                 @error="($event.target as HTMLImageElement).hidden = true" />
             </span>
+            <span v-if="inbox.unread" class="account-unread" aria-hidden="true"></span>
           </RouterLink>
           <button v-else-if="!auth.restoring" type="button" class="btn" @click="auth.loginOpen = true">{{ t('store.user.login') }}</button>
         </div>
@@ -112,9 +116,10 @@ onMounted(async () => {
 <style scoped>
 .account-tools { display: flex; align-items: center; gap: 8px; min-width: 0; margin-inline-start: auto; }
 .account-tools > :not(.account-link) { flex-shrink: 0; }
-.account-link { display: grid; place-items: center; width: 40px; min-height: 40px; flex-shrink: 0; }
+.account-link { position: relative; display: grid; place-items: center; width: 40px; min-height: 40px; flex-shrink: 0; }
 .account-avatar { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; background: var(--bg); }
 .account-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--bg); }
+.account-unread { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; width: 10px; height: 10px; border: 2px solid var(--surface-solid); border-radius: 50%; background: var(--danger); }
 .site-header {
   position: sticky;
   top: 0;

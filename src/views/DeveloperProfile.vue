@@ -2,14 +2,17 @@
 import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { useMessagesStore } from '../stores/messages'
 import PluginCatalog from '../components/PluginCatalog.vue'
 import SiteDialog from '../components/SiteDialog.vue'
 import { pickImage } from '../utils/filePicker'
 import { mdToHtml } from '../utils/markdown'
+import type { Plugin } from '../utils/plugins'
 import { t } from '../i18n'
 
 const route = useRoute()
 const auth = useAuthStore()
+const inbox = useMessagesStore()
 const showPlugins = computed(() => route.query.section === 'plugins')
 
 interface DevData {
@@ -81,6 +84,57 @@ const levelProgress = computed(() => {
   return Math.max(0, Math.min(100, (score - start) / (end - start) * 100))
 })
 const isOwnProfile = computed(() => auth.userAuth && auth.userAuth.username === targetUser.value)
+
+const profileList = ref<'following' | 'favorites' | null>(null)
+const listLoading = ref(false)
+const listFailed = ref(false)
+const followedUsers = ref<string[]>([])
+type Favorite = Pick<Plugin, 'entry' | 'name' | 'branch'>
+const favorites = ref<Favorite[]>([])
+const listRetry = ref(0)
+
+watch([showPlugins, () => auth.userAuth?.token], () => { profileList.value = null })
+watch([profileList, isOwnProfile, () => auth.userAuth?.token, listRetry], async ([list, own], _, onCleanup) => {
+  if (!list || !own) return
+  const request = new AbortController()
+  onCleanup(() => request.abort())
+  listLoading.value = true
+  listFailed.value = false
+  followedUsers.value = []
+  favorites.value = []
+  try {
+    const response = await fetch(list === 'following' ? '/developers/my_follows' : '/plugins/my_follows', {
+      headers: auth.bearerHeaders(),
+      signal: request.signal,
+      cache: 'no-store',
+    })
+    if (!response.ok) throw new Error(String(response.status))
+    const entries: string[] = await response.json()
+    if (request.signal.aborted) return
+    if (list === 'following') {
+      followedUsers.value = entries.sort((a, b) => a.localeCompare(b))
+      return
+    }
+    const items: Favorite[] = []
+    // The metadata endpoint accepts up to 200 entries and the dev view includes both branches.
+    for (let offset = 0; offset < entries.length; offset += 200) {
+      const batch = await fetch('/plugins/entries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entries: entries.slice(offset, offset + 200), branch: 'dev' }),
+        signal: request.signal,
+      })
+      if (!batch.ok) throw new Error(String(batch.status))
+      const data: { items: Favorite[] } = await batch.json()
+      items.push(...data.items)
+    }
+    if (!request.signal.aborted) favorites.value = items.sort((a, b) => a.name.localeCompare(b.name))
+  } catch {
+    if (!request.signal.aborted) listFailed.value = true
+  } finally {
+    if (!request.signal.aborted) listLoading.value = false
+  }
+})
 
 const socialLinksEntries = computed<[string, string][]>(() => {
   const raw = devData.value?.social_links
@@ -267,6 +321,7 @@ watch(targetUser, (_, __, onCleanup) => {
   selectedPlugins.value = new Set()
   cancelBioEdit()
   showDonation.value = false
+  profileList.value = null
   loadProfile(request.signal)
 }, { immediate: true })
 </script>
@@ -299,6 +354,11 @@ watch(targetUser, (_, __, onCleanup) => {
             <div v-if="devData.display_name && devData.display_name !== devData.username" class="profile-username">@{{ devData.username }}</div>
           </div>
           <div class="profile-actions">
+            <RouterLink v-if="isOwnProfile" :to="{ name: 'messages' }" class="btn profile-messages"
+              :aria-label="inbox.unread ? t('store.notif.unread', { count: inbox.unread }) : undefined">
+              <span aria-hidden="true">🔔</span> {{ t('store.tab.notifications') }}
+              <span v-if="inbox.unread" class="message-count" aria-hidden="true">{{ inbox.unread > 99 ? '99+' : inbox.unread }}</span>
+            </RouterLink>
             <button v-if="isOwnProfile" type="button" class="btn" @click="auth.clearUserAuth()">{{ t('common.logout') }}</button>
             <button v-if="auth.userAuth && !isOwnProfile" type="button" class="btn btn-follow-dev"
               :class="{ 'btn-primary': !auth.myFollowedDevs.has(targetUser) }"
@@ -337,6 +397,10 @@ watch(targetUser, (_, __, onCleanup) => {
               <button class="btn" @click="cancelBioEdit">{{ t('common.cancel') }}</button>
               <button class="btn btn-primary" @click="saveBio">{{ t('common.save') }}</button>
             </div>
+          </div>
+          <div v-if="isOwnProfile" class="profile-list-actions">
+            <button type="button" class="btn" aria-haspopup="dialog" @click="profileList = 'following'">{{ t('dev.followed_users') }}</button>
+            <button type="button" class="btn" aria-haspopup="dialog" @click="profileList = 'favorites'">{{ t('dev.favorite_plugins') }}</button>
           </div>
         </div>
         <aside class="about-sidebar">
@@ -396,6 +460,32 @@ watch(targetUser, (_, __, onCleanup) => {
       </PluginCatalog>
     </div>
 
+    <SiteDialog v-if="isOwnProfile" :open="profileList !== null"
+      :title="t(profileList === 'following' ? 'dev.followed_users' : 'dev.favorite_plugins')" @close="profileList = null">
+      <p v-if="listLoading" role="status">{{ t('common.loading') }}</p>
+      <p v-else-if="listFailed" role="alert">
+        {{ t('common.load_failed') }} <button class="btn" type="button" @click="listRetry++">{{ t('common.retry') }}</button>
+      </p>
+      <template v-else-if="profileList === 'following'">
+        <ul v-if="followedUsers.length" class="profile-list">
+          <li v-for="username in followedUsers" :key="username">
+            <RouterLink :to="{ name: 'developer', params: { username } }">@{{ username }}</RouterLink>
+          </li>
+        </ul>
+        <p v-else>{{ t('dev.followed_users_empty') }}</p>
+      </template>
+      <template v-else>
+        <ul v-if="favorites.length" class="profile-list">
+          <li v-for="plugin in favorites" :key="plugin.entry">
+            <RouterLink :to="{ name: 'pluginDetail', params: { entry: plugin.entry }, query: { from: targetUser, branch: plugin.branch === 'dev' ? 'dev' : undefined } }">
+              {{ plugin.name }}
+            </RouterLink>
+          </li>
+        </ul>
+        <p v-else>{{ t('dev.favorite_plugins_empty') }}</p>
+      </template>
+    </SiteDialog>
+
     <SiteDialog :open="showDonation" :title="'💖 ' + t('dev.donation_title')" class="donation-modal"
       @close="showDonation = false">
       <img v-if="showDonation && devData?.donation_filename" :src="donationCodeUrl() + '?t=' + devData.donation_filename" :alt="t('dev.donation_alt')" />
@@ -436,9 +526,13 @@ watch(targetUser, (_, __, onCleanup) => {
 .has-profile-banner .profile-catalog :deep(.catalog-pages) {
   background: color-mix(in srgb, var(--bg) 62%, transparent);
 }
-.has-profile-banner .profile-catalog :deep(.card-cover-placeholder) {
+.has-profile-banner .profile-catalog :deep(.catalog-tools input[type="search"]) {
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+}
+.has-profile-banner .profile-catalog :deep(.card-cover) {
   background: color-mix(in srgb, var(--surface-inset) 25%, transparent);
 }
+.has-profile-banner .profile-catalog :deep(.card-cover img) { opacity: .72; }
 .profile-top, .profile-header, .profile-navigation {
   display: flex;
   align-items: center;
@@ -467,6 +561,8 @@ button.profile-avatar { cursor: pointer; }
 .profile-display-name { margin: 0; line-height: 1.15; overflow-wrap: anywhere; font-size: clamp(1.2rem, 3vw, 1.6rem); color: var(--text-strong); }
 .profile-username { font-size: .85rem; color: var(--text-dim); overflow-wrap: anywhere; }
 .profile-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.profile-messages { display: inline-flex; align-items: center; gap: 5px; }
+.message-count { border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: .75rem; font-weight: 700; padding-inline: 5px; }
 .profile-navigation { gap: 8px; }
 .profile-about {
   display: grid;
@@ -494,6 +590,10 @@ button.profile-avatar { cursor: pointer; }
 .bio-editor-hint, .bio-actions [role="status"] { font-size: .8rem; color: var(--text-dim); }
 .bio-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
 .bio-actions [role="status"] { margin-inline-end: auto; }
+.profile-list-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 18px; }
+.profile-list { list-style: none; margin: 0; padding: 0; }
+.profile-list li + li { border-top: 1px solid var(--border); }
+.profile-list a { display: block; padding: 9px 4px; overflow-wrap: anywhere; }
 .profile-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .stat-item { font-size: .8rem; color: var(--text-dim); }
 .stat-item strong { display: block; color: var(--text-strong); font-size: 1.2rem; font-variant-numeric: tabular-nums; }

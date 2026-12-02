@@ -7,6 +7,7 @@ const props = defineProps<{
   full?: boolean
   revision?: number
   kind?: 'pack'
+  hideOnError?: boolean
 }>()
 const src = computed(() => {
   const route = props.kind === 'pack' ? 'packs' : 'plugins'
@@ -20,7 +21,7 @@ watch([src, () => props.plugin.has_cover], () => { failed.value = false })
 </script>
 
 <template>
-  <div class="card-cover" :class="{ 'card-cover-placeholder': !(plugin.has_cover || revision) || failed }">
+  <div v-if="!failed || !hideOnError" class="card-cover" :class="{ 'card-cover-placeholder': !(plugin.has_cover || revision) || failed }">
     <img v-if="(plugin.has_cover || revision) && !failed"
       :src="src"
       alt="" :loading="full ? 'eager' : 'lazy'" @error="failed = true" />

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatBytes } from '../utils/format'
 import { ref, computed, onMounted } from 'vue'
 import TrafficLineChart from '../components/TrafficLineChart.vue'
 import { t, type MessageKey } from '../i18n'
@@ -158,18 +159,6 @@ const displayDaily = computed<DisplayStat[]>(() => {
     .map(item => ({ ...item, desc: describeInterface(item.interface) }))
 })
 
-function fmtBytes(bytes: number): string {
-  if (!bytes) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let i = 0
-  let v = bytes
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i++
-  }
-  return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1)} ${units[i]}`
-}
-
 async function load() {
   loading.value = true
   error.value = ''
@@ -242,7 +231,7 @@ onMounted(load)
           </div>
           <div class="stat-card">
             <div class="stat-label">{{ t('traffic.stat.hourly_bytes', { hours: data.hours }) }}</div>
-            <div class="stat-value">{{ fmtBytes(data.hourly_total_bytes) }}</div>
+            <div class="stat-value">{{ formatBytes(data.hourly_total_bytes) }}</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">{{ t('traffic.stat.daily_visits', { days: data.days }) }}</div>
@@ -250,7 +239,7 @@ onMounted(load)
           </div>
           <div class="stat-card">
             <div class="stat-label">{{ t('traffic.stat.daily_bytes', { days: data.days }) }}</div>
-            <div class="stat-value">{{ fmtBytes(data.daily_total_bytes) }}</div>
+            <div class="stat-value">{{ formatBytes(data.daily_total_bytes) }}</div>
           </div>
           <div class="stat-card">
             <div class="stat-label">{{ t('traffic.stat.concurrency') }}</div>
@@ -291,7 +280,7 @@ onMounted(load)
               <td><code>{{ item.interface }}</code></td>
               <td>{{ item.desc }}</td>
               <td>{{ item.count }}</td>
-              <td>{{ fmtBytes(item.bytes) }}</td>
+              <td>{{ formatBytes(item.bytes) }}</td>
             </tr>
             <tr v-if="displayHourly.length === 0">
               <td colspan="4" style="text-align:center;color:var(--text-dim);padding:20px">{{ t('traffic.empty') }}</td>
@@ -309,7 +298,7 @@ onMounted(load)
               <td><code>{{ item.interface }}</code></td>
               <td>{{ item.desc }}</td>
               <td>{{ item.count }}</td>
-              <td>{{ fmtBytes(item.bytes) }}</td>
+              <td>{{ formatBytes(item.bytes) }}</td>
             </tr>
             <tr v-if="displayDaily.length === 0">
               <td colspan="4" style="text-align:center;color:var(--text-dim);padding:20px">{{ t('traffic.empty') }}</td>

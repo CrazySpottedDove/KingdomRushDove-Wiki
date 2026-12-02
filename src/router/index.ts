@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { pluginCommentAnchor } from '../utils/plugins'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -85,7 +86,8 @@ const router = createRouter({
       component: () => import('../views/WikiPage.vue'),
     },
   ],
-  scrollBehavior() {
+  scrollBehavior(to) {
+    if (to.name === 'pluginDetail' && (to.query.comments === '1' || pluginCommentAnchor(to.hash))) return false
     return { top: 0 }
   },
 })

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatBytes } from '../utils/format'
 import { ref, computed } from 'vue'
 
 interface TimePoint {
@@ -90,16 +91,7 @@ function shortBucket(bucket: string): string {
 }
 
 function fmtValue(v: number): string {
-  if (props.metric === 'count') return String(v)
-  if (!v) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let i = 0
-  let val = v
-  while (val >= 1024 && i < units.length - 1) {
-    val /= 1024
-    i++
-  }
-  return `${val.toFixed(val >= 100 || i === 0 ? 0 : 1)} ${units[i]}`
+  return props.metric === 'count' ? String(v) : formatBytes(v)
 }
 
 function onMouseMove(e: MouseEvent) {

@@ -2,12 +2,17 @@
 import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CatalogLayout from '../components/CatalogLayout.vue'
+import PluginCard from '../components/PluginCard.vue'
 import PluginCover from '../components/PluginCover.vue'
+import ActivityButton from '../components/ActivityButton.vue'
 import PluginCatalog from '../components/PluginCatalog.vue'
 import { CATEGORIES, getCategory } from '../utils/plugins'
+import { pickImage } from '../utils/filePicker'
+import { dateOnly } from '../utils/format'
 import { useAuthStore } from '../stores/auth'
 import { escHtml, mdToHtml } from '../utils/markdown'
 import PluginCommentsModal from '../components/PluginCommentsModal.vue'
+import SiteDialog from '../components/SiteDialog.vue'
 import { t } from '../i18n'
 
 const auth = useAuthStore()
@@ -42,8 +47,6 @@ const showUpload = ref(false)
 const showDeleteModal = ref(false)
 const uploadVisible = computed(() => showUpload.value && auth.isLoggedIn)
 
-const fmtDate = (s: string | null | undefined) => s ? s.slice(0, 10) : '—'
-
 const route = useRoute()
 const router = useRouter()
 const catalog = ref<InstanceType<typeof PluginCatalog>>()
@@ -52,15 +55,6 @@ const currentBranch = computed(() => catalog.value?.branch ?? 'master')
 
 function fetchPage() {
   return catalog.value?.reload()
-}
-
-function closeModal(id: string) {
-  if (id === 'deleteModal') showDeleteModal.value = false
-  else if (id === 'devPluginsModal') showDevPluginsModal.value = false
-}
-
-function onBackdropClick(e: MouseEvent, id: string) {
-  if (e.target === e.currentTarget) closeModal(id)
 }
 
 function toggleUpload() {
@@ -344,20 +338,7 @@ function initDropZones() {
   }
 }
 
-// ── Keyboard handler ──
-function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    showDeleteModal.value = false
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('keydown', onKeydown)
-  initDropZones()
-})
-onUnmounted(() => {
-  document.removeEventListener('keydown', onKeydown)
-})
+onMounted(initDropZones)
 
 // ── Packs ────────────────────────────────────────────────────────────────────
 interface PackListItem {
@@ -403,7 +384,7 @@ const showPackDetailModal = ref(false)
 const packDetailTitle = ref('')
 const packDetailEntry = ref('')
 const packDetailInfoHtml = ref('')
-const packDetailCoverHtml = ref('')
+const packDetailCover = ref<Pick<PackListItem, 'entry' | 'category' | 'has_cover'>>()
 const packDetailContentHtml = ref('')
 const packDetailCanModify = ref(false)
 const packDetailIsMine = ref(false)
@@ -453,15 +434,6 @@ function switchStoreView(view: 'plugins' | 'packs') {
   if (view === 'packs') {
     fetchPacks()
   }
-}
-
-function packCloseModal(id: string) {
-  if (id === 'packDetailModal') showPackDetailModal.value = false
-  else if (id === 'packCreateModal') showPackCreateModal.value = false
-}
-
-function packOnBackdropClick(e: MouseEvent, id: string) {
-  if (e.target === e.currentTarget) packCloseModal(id)
 }
 
 function packShowNotice(text: string, entry?: string) {
@@ -625,12 +597,12 @@ async function packShowDetail(entry: string) {
   packDetailTitle.value = local?.name || entry
   packDetailEntry.value = entry
   packDetailInfoHtml.value = ''
-  packDetailCoverHtml.value = ''
+  packDetailCover.value = undefined
   packDetailCanModify.value = false
   packDetailIsMine.value = false
   packDetailLoading.value = true
   packDetailContentHtml.value =
-    '<div style="text-align:center;padding:24px;color:#666">' + t('common.loading') + '</div>'
+    '<div style="text-align:center;padding:24px;color:var(--text-dim)">' + t('common.loading') + '</div>'
   showPackDetailModal.value = true
   try {
     const resp = await fetch('/packs/' + encodeURIComponent(entry))
@@ -649,9 +621,7 @@ async function packShowDetail(entry: string) {
     packDetailCanModify.value = canModifyPack(pack)
     packDetailIsMine.value = isMyPack(pack)
     if (pack.has_cover) {
-      const url = '/packs/' + encodeURIComponent(packDetailEntry.value) + '/cover?size=full'
-      packDetailCoverHtml.value =
-        `<img src="${url}" alt="" loading="lazy" onerror="this.parentElement.style.display='none'" />`
+      packDetailCover.value = { entry: packDetailEntry.value, category: pack.category, has_cover: true }
     }
     const author = pack.by
       ? `<a href="/developer/${encodeURIComponent(pack.by)}" target="_blank" style="color:var(--accent2)">${escHtml(pack.by)}</a>`
@@ -662,7 +632,7 @@ async function packShowDetail(entry: string) {
     <div><span>${t('dev.field.author')}</span><br>${author}</div>
     <div><span>${t('store.field.plugin_count')}</span><br><strong>🧩 ${pack.plugin_count ?? members.length}</strong></div>
     <div><span>${t('dev.field.downloads')}</span><br><strong>${pack.downloads ?? 0}</strong></div>
-    <div><span>${t('dev.field.published')}</span><br><strong>${fmtDate(pack.published_at)}</strong></div>
+    <div><span>${t('dev.field.published')}</span><br><strong>${dateOnly(pack.published_at) ?? '—'}</strong></div>
     <div><span>entry</span><br><strong>${escHtml(pack.entry)}</strong></div>`
     let readmeHtml: string
     if (readme.trim()) {
@@ -728,12 +698,12 @@ async function packDeleteEntry(entry: string, name: string) {
       packShowNotice(t('store.pack_deleted', { name }))
       packInvalidateMineCache()
       packEditEntry.value = null
-      packCloseModal('packDetailModal')
-      packCloseModal('packCreateModal')
+      showPackDetailModal.value = false
+      showPackCreateModal.value = false
       fetchPacks()
     } else if (resp.status === 401) {
       auth.clearUserAuth()
-      packCloseModal('packDetailModal')
+      showPackDetailModal.value = false
       alert(t('comments.auth_expired'))
     } else {
       alert(t('store.delete_failed', { error: await resp.text() }))
@@ -807,7 +777,7 @@ async function packOpenEditModal(entry: string) {
   packFormEntry.value = entry
   // 全量放入（含已下架，便于在表单中移除）；顺序保持 pack 成员序
   packMembers.value = members.map((m: any) => String(m.entry || '')).filter(Boolean)
-  packCloseModal('packDetailModal')
+  showPackDetailModal.value = false
   showPackCreateModal.value = true
   packPickerLoad(1)
 }
@@ -955,7 +925,7 @@ async function packCreateSubmit() {
       packCreateErr.value = '❌ ' + text
       return
     }
-    packCloseModal('packCreateModal')
+    showPackCreateModal.value = false
     packEditEntry.value = null
     packInvalidateMineCache()
     if (editEntry) {
@@ -976,43 +946,37 @@ async function packCreateSubmit() {
 }
 
 // ── Packs: cover upload (作者对“我的整合包”行内) ──
-function packUploadCover(entry: string) {
+async function packUploadCover(entry: string) {
   if (!auth.userAuth) {
     auth.loginOpen = true
     return
   }
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = 'image/*'
-  input.onchange = async () => {
-    const f = input.files?.[0]
-    if (!f) return
-    if (f.size > 5 * 1024 * 1024) {
-      alert(t('store.cover_too_large_5mb'))
-      return
-    }
-    try {
-      const resp = await fetch(`/packs/${encodeURIComponent(entry)}/cover`, {
-        method: 'POST',
-        headers: auth.bearerHeaders() as Record<string, string>,
-        body: f,
-      })
-      if (resp.ok) {
-        packCoverRevisions.set(entry, Date.now())
-        const p = packItems.value.find(x => x.entry === entry)
-        if (p) p.has_cover = true
-        packShowNotice(t('store.cover_updated'))
-      } else if (resp.status === 401) {
-        auth.clearUserAuth()
-        alert(t('comments.login_expired_plain'))
-      } else {
-        alert(t('store.cover_upload_failed', { error: await resp.text() }))
-      }
-    } catch (e: any) {
-      alert(t('common.network_error_detail_plain', { error: e.message }))
-    }
+  const f = await pickImage()
+  if (!f) return
+  if (f.size > 5 * 1024 * 1024) {
+    alert(t('store.cover_too_large_5mb'))
+    return
   }
-  input.click()
+  try {
+    const resp = await fetch(`/packs/${encodeURIComponent(entry)}/cover`, {
+      method: 'POST',
+      headers: auth.bearerHeaders() as Record<string, string>,
+      body: f,
+    })
+    if (resp.ok) {
+      packCoverRevisions.set(entry, Date.now())
+      const p = packItems.value.find(x => x.entry === entry)
+      if (p) p.has_cover = true
+      packShowNotice(t('store.cover_updated'))
+    } else if (resp.status === 401) {
+      auth.clearUserAuth()
+      alert(t('comments.login_expired_plain'))
+    } else {
+      alert(t('store.cover_upload_failed', { error: await resp.text() }))
+    }
+  } catch (e: any) {
+    alert(t('common.network_error_detail_plain', { error: e.message }))
+  }
 }
 
 // ── Packs: comments ──
@@ -1034,13 +998,6 @@ function onPackCommentCountChange(entry: string, count: number) {
   else void fetchPacks()
 }
 
-function onPackKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    packCloseModal('packDetailModal')
-    packCloseModal('packCreateModal')
-  }
-}
-
 function onStorePopState() {
   const v = getInitialStoreView()
   if (v !== storeView.value) {
@@ -1050,12 +1007,10 @@ function onStorePopState() {
 }
 
 onMounted(() => {
-  document.addEventListener('keydown', onPackKeydown)
   window.addEventListener('popstate', onStorePopState)
 })
 onUnmounted(() => {
   packRequest?.abort()
-  document.removeEventListener('keydown', onPackKeydown)
   window.removeEventListener('popstate', onStorePopState)
   if (_packSearchTimer.value) clearTimeout(_packSearchTimer.value)
   if (_packPickerTimer.value) clearTimeout(_packPickerTimer.value)
@@ -1154,52 +1109,25 @@ watch(
         </p>
         <p v-else-if="!packItems.length" class="catalog-status">{{ t('store.packs_empty') }}</p>
       </template>
-      <article v-for="pack in packItems" :key="pack.entry" class="plugin-card plugin-card-link">
-        <div v-if="canModifyPack(pack)" class="card-management">
+      <PluginCard v-for="pack in packItems" :key="pack.entry" :item="pack" kind="pack"
+        :revision="packCoverRevisions.get(pack.entry)" @open="packShowDetail(pack.entry)">
+        <template v-if="canModifyPack(pack)" #management>
           <button v-if="isMyPack(pack)" type="button" class="btn-sm btn-pack-cover-sm"
             @click="packUploadCover(pack.entry)">{{ t('store.btn.cover') }}</button>
           <button type="button" class="btn-sm btn-danger-sm"
             :aria-label="t('common.delete') + ' ' + pack.name" @click="packDeleteEntry(pack.entry, pack.name)">{{ t('common.delete') }}</button>
-        </div>
-        <PluginCover :plugin="pack" kind="pack" :revision="packCoverRevisions.get(pack.entry)" />
-        <div class="card-body">
-          <div class="card-meta-row">
-            <span :class="['card-category', 'cat-' + getCategory(pack.category || 'other').slug]">
-              {{ getCategory(pack.category || 'other').icon }} {{ getCategory(pack.category || 'other').name }}
-            </span>
-            <time class="card-date" :datetime="pack.published_at?.slice(0, 10) || undefined" :title="t('dev.field.published')">
-              {{ fmtDate(pack.published_at) }}
-            </time>
-          </div>
-          <h3 class="card-title" :title="pack.name">
-            <button type="button" class="card-detail-link" @click="packShowDetail(pack.entry)">{{ pack.name }}</button>
-          </h3>
-          <div class="card-author">
-            <RouterLink :to="{ name: 'developer', params: { username: pack.by } }" class="card-author-profile">
-              <span class="author-avatar-link">
-                <img :src="'/api/users/' + encodeURIComponent(pack.by) + '/avatar'" alt="" loading="lazy"
-                  @error="($event.target as HTMLImageElement).hidden = true" />
-              </span>
-              {{ pack.by }}
-            </RouterLink>
-            <span class="card-version">v{{ pack.version }}</span>
-            <span class="card-version" :title="t('store.plugin_count')">🧩 {{ t('store.plugin_count_value', { count: pack.plugin_count || 0 }) }}</span>
-          </div>
-          <p class="card-desc">{{ pack.desc || t('store.no_desc') }}</p>
-        </div>
-        <div class="card-footer">
+        </template>
+        <template #metadata>
+          <span class="card-version" :title="t('store.plugin_count')">🧩 {{ t('store.plugin_count_value', { count: pack.plugin_count || 0 }) }}</span>
+        </template>
+        <template #actions>
           <div class="card-activity pack-card-activity">
-            <a class="card-action" :href="'/packs/download/' + encodeURIComponent(pack.entry) + '.zip'">
-              <span><span aria-hidden="true">⬇</span> {{ pack.downloads || 0 }}</span>
-              <span>{{ t('common.download') }}</span>
-            </a>
-            <button type="button" class="card-action" @click="packShowComments(pack.entry)">
-              <span><span aria-hidden="true">💬</span> {{ pack.comment_count || 0 }}</span>
-              <span>{{ t('common.comments') }}</span>
-            </button>
+            <ActivityButton icon="⬇" :label="t('common.download')" :count="pack.downloads"
+              :href="'/packs/download/' + encodeURIComponent(pack.entry) + '.zip'" />
+            <ActivityButton icon="💬" :label="t('common.comments')" :count="pack.comment_count" @click="packShowComments(pack.entry)" />
           </div>
-        </div>
-      </article>
+        </template>
+      </PluginCard>
     </CatalogLayout>
 
     <section v-show="storeView === 'plugins' && uploadVisible" id="plugin-upload" class="upload-box">
@@ -1315,240 +1243,200 @@ watch(
     <!-- ══ MODALS ══ -->
 
     <!-- Dev branch plugins modal -->
-    <div
-      class="modal-backdrop"
-      :class="{ show: showDevPluginsModal }"
-      id="devPluginsModal"
-      @click="onBackdropClick($event, 'devPluginsModal')"
-    >
-      <div class="modal">
-        <div class="modal-header">
-          <h3>{{ t('store.dev_manage.title') }}</h3>
-          <button class="modal-close" @click="closeModal('devPluginsModal')">×</button>
-        </div>
-        <div v-if="devPluginsLoading" style="color: var(--text-dim); font-size: 0.9rem;">
-          {{ t('store.dev_manage.loading') }}
-        </div>
-        <div v-else-if="devPlugins.length === 0" style="color: var(--text-dim); font-size: 0.9rem;">
-          {{ t('store.dev_manage.empty') }}
-        </div>
-        <div v-else style="display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto;">
-          <div
-            v-for="item in devPlugins"
-            :key="item.entry"
-            style="display: flex; align-items: center; gap: 10px; justify-content: space-between; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;"
-          >
-            <div style="min-width: 0;">
-              <div style="font-weight: 600;">{{ item.name }}</div>
-              <div style="font-size: 0.8rem; color: var(--text-dim);">{{ item.entry }} · v{{ item.version }}<span v-if="item.release_version"> · {{ t('store.field.release_version') }} {{ item.release_version }}</span></div>
-            </div>
-            <button class="btn-sm btn-danger-sm" @click="openDevDelete(item)">{{ t('challenge.btn.delete') }}</button>
-          </div>
-        </div>
-        <div class="modal-err" id="devPluginsErr">{{ devPluginsErr }}</div>
+    <SiteDialog :open="showDevPluginsModal" :title="t('store.dev_manage.title')" class="store-dialog"
+      @close="showDevPluginsModal = false">
+      <div v-if="devPluginsLoading" style="color: var(--text-dim); font-size: 0.9rem;">
+        {{ t('store.dev_manage.loading') }}
       </div>
-    </div>
+      <div v-else-if="devPlugins.length === 0" style="color: var(--text-dim); font-size: 0.9rem;">
+        {{ t('store.dev_manage.empty') }}
+      </div>
+      <div v-else style="display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto;">
+        <div
+          v-for="item in devPlugins"
+          :key="item.entry"
+          style="display: flex; align-items: center; gap: 10px; justify-content: space-between; border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;"
+        >
+          <div style="min-width: 0;">
+            <div style="font-weight: 600;">{{ item.name }}</div>
+            <div style="font-size: 0.8rem; color: var(--text-dim);">{{ item.entry }} · v{{ item.version }}<span v-if="item.release_version"> · {{ t('store.field.release_version') }} {{ item.release_version }}</span></div>
+          </div>
+          <button class="btn-sm btn-danger-sm" @click="openDevDelete(item)">{{ t('challenge.btn.delete') }}</button>
+        </div>
+      </div>
+      <div class="modal-err" id="devPluginsErr">{{ devPluginsErr }}</div>
+    </SiteDialog>
 
     <!-- Delete confirm modal -->
-    <div
-      class="modal-backdrop"
-      :class="{ show: showDeleteModal }"
-      id="deleteModal"
-      @click="onBackdropClick($event, 'deleteModal')"
-    >
-      <div class="modal">
-        <div class="modal-header">
-          <h3>{{ t('store.delete.title') }}</h3>
-          <button class="modal-close" @click="closeModal('deleteModal')">×</button>
-        </div>
-        <p
-          style="
-            margin: 0 0 12px;
-            font-size: 0.88rem;
-            color: var(--text-dim);
-          "
-        >
-          {{ t('store.delete.confirm_before') }} "<strong id="deleteName">{{ deleteName }}</strong>"{{ t('store.delete.confirm_after') }}
-        </p>
-        <div style="display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px;">
-          <label style="display: flex; gap: 8px; align-items: center; font-size: 0.9rem;">
-            <input v-model="deleteMaster" type="checkbox" />
-            {{ t('store.delete.branch_master') }}
-          </label>
-          <label style="display: flex; gap: 8px; align-items: center; font-size: 0.9rem;">
-            <input v-model="deleteDev" type="checkbox" />
-            {{ t('store.delete.branch_dev') }}
-          </label>
-        </div>
-        <div class="modal-btns">
-          <button class="btn" @click="closeModal('deleteModal')">{{ t('common.cancel') }}</button>
-          <button class="btn btn-danger" @click="confirmDelete()">{{ t('store.delete.submit') }}</button>
-        </div>
-        <div class="modal-err" id="deleteErr">{{ deleteErr }}</div>
+    <SiteDialog :open="showDeleteModal" :title="t('store.delete.title')" class="store-dialog"
+      @close="showDeleteModal = false">
+      <p
+        style="
+          margin: 0 0 12px;
+          font-size: 0.88rem;
+          color: var(--text-dim);
+        "
+      >
+        {{ t('store.delete.confirm_before') }} "<strong id="deleteName">{{ deleteName }}</strong>"{{ t('store.delete.confirm_after') }}
+      </p>
+      <div style="display: flex; flex-direction: column; gap: 8px; margin: 0 0 14px;">
+        <label style="display: flex; gap: 8px; align-items: center; font-size: 0.9rem;">
+          <input v-model="deleteMaster" type="checkbox" />
+          {{ t('store.delete.branch_master') }}
+        </label>
+        <label style="display: flex; gap: 8px; align-items: center; font-size: 0.9rem;">
+          <input v-model="deleteDev" type="checkbox" />
+          {{ t('store.delete.branch_dev') }}
+        </label>
       </div>
-    </div>
+      <div class="modal-btns">
+        <button class="btn" @click="showDeleteModal = false">{{ t('common.cancel') }}</button>
+        <button class="btn btn-danger" @click="confirmDelete()">{{ t('store.delete.submit') }}</button>
+      </div>
+      <div class="modal-err" id="deleteErr">{{ deleteErr }}</div>
+    </SiteDialog>
 
     <!-- Pack detail modal -->
-    <div
-      class="modal-backdrop"
-      :class="{ show: showPackDetailModal }"
-      id="packDetailModal"
-      @click="packOnBackdropClick($event, 'packDetailModal')"
-    >
-      <div class="modal large">
-        <div class="modal-header">
-          <h3>📦 {{ packDetailTitle }}</h3>
-          <button class="modal-close" @click="packCloseModal('packDetailModal')">×</button>
-        </div>
-        <div v-if="packDetailCoverHtml" class="pack-detail-cover" v-html="packDetailCoverHtml"></div>
-        <div class="readme-plugin-info pack-detail-info" v-html="packDetailInfoHtml"></div>
-        <div v-if="packDetailCanModify && !packDetailLoading" class="pack-detail-actions">
-          <button
-            v-if="packDetailIsMine"
-            class="btn-sm btn-pack-edit-sm"
-            @click="packOpenEditModal(packDetailEntry)"
-          >{{ t('pack.edit') }}</button>
-          <span style="flex:1"></span>
-          <button
-            class="btn-sm btn-danger-sm"
-            @click="packDeleteEntry(packDetailEntry, packDetailTitle)"
-          >{{ t('pack.delete') }}</button>
-        </div>
-        <div class="modal-body" id="packDetailContent" v-html="packDetailContentHtml"></div>
+    <SiteDialog :open="showPackDetailModal" :title="'📦 ' + packDetailTitle" size="large" class="store-dialog"
+      @close="showPackDetailModal = false">
+      <PluginCover v-if="packDetailCover" class="pack-detail-cover" :plugin="packDetailCover" kind="pack" full hide-on-error />
+      <div class="readme-plugin-info pack-detail-info" v-html="packDetailInfoHtml"></div>
+      <div v-if="packDetailCanModify && !packDetailLoading" class="pack-detail-actions">
+        <button
+          v-if="packDetailIsMine"
+          class="btn-sm btn-pack-edit-sm"
+          @click="packOpenEditModal(packDetailEntry)"
+        >{{ t('pack.edit') }}</button>
+        <span style="flex:1"></span>
+        <button
+          class="btn-sm btn-danger-sm"
+          @click="packDeleteEntry(packDetailEntry, packDetailTitle)"
+        >{{ t('pack.delete') }}</button>
       </div>
-    </div>
+      <div class="modal-body" id="packDetailContent" v-html="packDetailContentHtml"></div>
+    </SiteDialog>
 
     <!-- Pack create (form) modal -->
-    <div
-      class="modal-backdrop"
-      :class="{ show: showPackCreateModal }"
-      id="packCreateModal"
-      @click="packOnBackdropClick($event, 'packCreateModal')"
-    >
-      <div class="modal large pack-create-modal">
-        <div class="modal-header">
-          <h3>{{ packEditEntry ? t('pack.edit') : '🧰 ' + t('pack.create') }}</h3>
-          <button class="modal-close" @click="packCloseModal('packCreateModal')">×</button>
+    <SiteDialog :open="showPackCreateModal" :title="packEditEntry ? t('pack.edit') : '🧰 ' + t('pack.create')" size="large" class="store-dialog pack-create-modal"
+      @close="showPackCreateModal = false">
+      <div class="modal-scroll">
+        <template v-if="packEditEntry">
+          <label>{{ t('pack.field.entry_locked') }}</label>
+          <div class="pack-entry-readonly">{{ packEditEntry }}</div>
+        </template>
+        <template v-else>
+          <label>{{ t('pack.field.entry_optional') }}</label>
+          <input type="text" v-model="packFormEntry" :placeholder="t('pack.entry_placeholder')" maxlength="64" />
+        </template>
+        <label>{{ t('pack.field.name_required') }}</label>
+        <input type="text" v-model="packFormName" :placeholder="t('pack.name_placeholder2')" maxlength="60" />
+        <label>{{ t('pack.field.version_required') }}</label>
+        <input type="text" v-model="packFormVersion" placeholder="1.0.0" maxlength="30" />
+        <label>{{ t('pack.field.category') }}</label>
+        <div class="pack-form-cats">
+          <button
+            v-for="c in CATEGORIES.slice(1)"
+            :key="c.slug"
+            type="button"
+            class="chip"
+            :class="[`chip-${c.slug}`, { active: packFormCategory === c.slug }]"
+            :data-cat="c.slug"
+            @click="packSetFormCategory(c.slug)"
+          >
+            {{ c.icon }} {{ c.name }}
+          </button>
         </div>
-        <div class="modal-scroll">
-          <template v-if="packEditEntry">
-            <label>{{ t('pack.field.entry_locked') }}</label>
-            <div class="pack-entry-readonly">{{ packEditEntry }}</div>
-          </template>
-          <template v-else>
-            <label>{{ t('pack.field.entry_optional') }}</label>
-            <input type="text" v-model="packFormEntry" :placeholder="t('pack.entry_placeholder')" maxlength="64" />
-          </template>
-          <label>{{ t('pack.field.name_required') }}</label>
-          <input type="text" v-model="packFormName" :placeholder="t('pack.name_placeholder2')" maxlength="60" />
-          <label>{{ t('pack.field.version_required') }}</label>
-          <input type="text" v-model="packFormVersion" placeholder="1.0.0" maxlength="30" />
-          <label>{{ t('pack.field.category') }}</label>
-          <div class="pack-form-cats">
+        <label>{{ t('pack.field.intro') }}</label>
+        <input type="text" v-model="packFormDesc" :placeholder="t('pack.intro_placeholder')" maxlength="1000" />
+        <label>{{ t('pack.field.readme') }}</label>
+        <textarea
+          v-model="packFormReadme"
+          rows="5"
+          :placeholder="t('pack.readme_placeholder')"
+          style="width:100%;background:var(--field-deep);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font-family:inherit;resize:vertical;margin-bottom:4px"
+        ></textarea>
+        <label>{{ t('pack.field.members') }}</label>
+        <div class="pack-picker">
+          <div class="pack-picker-cats">
             <button
-              v-for="c in CATEGORIES.slice(1)"
+              v-for="c in CATEGORIES"
               :key="c.slug"
               type="button"
               class="chip"
-              :class="[`chip-${c.slug}`, { active: packFormCategory === c.slug }]"
+              :class="[
+                c.slug ? `chip-${c.slug}` : '',
+                { active: packPickerCat === c.slug }
+              ]"
               :data-cat="c.slug"
-              @click="packSetFormCategory(c.slug)"
+              @click="packSetPickerCat(c.slug)"
             >
               {{ c.icon }} {{ c.name }}
             </button>
           </div>
-          <label>{{ t('pack.field.intro') }}</label>
-          <input type="text" v-model="packFormDesc" :placeholder="t('pack.intro_placeholder')" maxlength="1000" />
-          <label>{{ t('pack.field.readme') }}</label>
-          <textarea
-            v-model="packFormReadme"
-            rows="5"
-            :placeholder="t('pack.readme_placeholder')"
-            style="width:100%;background:var(--field-deep);border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px;font-family:inherit;resize:vertical;margin-bottom:4px"
-          ></textarea>
-          <label>{{ t('pack.field.members') }}</label>
-          <div class="pack-picker">
-            <div class="pack-picker-cats">
-              <button
-                v-for="c in CATEGORIES"
-                :key="c.slug"
-                type="button"
-                class="chip"
-                :class="[
-                  c.slug ? `chip-${c.slug}` : '',
-                  { active: packPickerCat === c.slug }
-                ]"
-                :data-cat="c.slug"
-                @click="packSetPickerCat(c.slug)"
-              >
-                {{ c.icon }} {{ c.name }}
-              </button>
-            </div>
-            <div class="pack-picker-search">
+          <div class="pack-picker-search">
+            <input
+              type="search"
+              v-model="packPickerSearch"
+              :placeholder="t('pack.member_search')"
+              @input="onPackPickerSearch()"
+              autocomplete="off"
+            />
+            <span class="pack-picker-count">{{ t('store.count_suffix', { total: packPickerTotal }) }}</span>
+          </div>
+          <div class="pack-picker-list" v-if="!packPickerLoading">
+            <label v-for="p in packPickerItems" :key="p.entry" class="pack-picker-item">
               <input
-                type="search"
-                v-model="packPickerSearch"
-                :placeholder="t('pack.member_search')"
-                @input="onPackPickerSearch()"
-                autocomplete="off"
+                type="checkbox"
+                :checked="packMembers.includes(p.entry)"
+                @change="packToggleMember(p.entry, ($event.target as HTMLInputElement).checked)"
               />
-              <span class="pack-picker-count">{{ t('store.count_suffix', { total: packPickerTotal }) }}</span>
-            </div>
-            <div class="pack-picker-list" v-if="!packPickerLoading">
-              <label v-for="p in packPickerItems" :key="p.entry" class="pack-picker-item">
-                <input
-                  type="checkbox"
-                  :checked="packMembers.includes(p.entry)"
-                  @change="packToggleMember(p.entry, ($event.target as HTMLInputElement).checked)"
-                />
-                <span class="pack-picker-item-main">
-                  <span class="pack-picker-name-row">
-                    <span class="pack-picker-name">{{ p.name }}</span>
-                    <code class="pack-picker-entry">{{ p.entry }}</code>
-                  </span>
-                  <span class="pack-picker-item-cat">{{ getCategory(p.category).icon }} {{ getCategory(p.category).name }}</span>
+              <span class="pack-picker-item-main">
+                <span class="pack-picker-name-row">
+                  <span class="pack-picker-name">{{ p.name }}</span>
+                  <code class="pack-picker-entry">{{ p.entry }}</code>
                 </span>
-              </label>
-              <div v-if="packPickerItems.length === 0" class="pack-picker-empty">{{ t('store.picker.no_more') }}</div>
-            </div>
-            <div v-else class="pack-picker-empty">{{ t('common.loading') }}</div>
-            <div class="pack-picker-pages">
-              <button class="page-btn" :disabled="packPickerPage <= 1" @click="packPickerPrev()">‹</button>
-              <span style="font-size:0.8rem;color:var(--text-dim)">{{ t('common.page', { page: packPickerPage }) }}</span>
-              <button
-                class="page-btn"
-                :disabled="packPickerPage * PACK_PICKER_LIMIT >= packPickerTotal"
-                @click="packPickerNext()"
-              >›</button>
-            </div>
-            <div class="pack-picker-manual">
-              <input
-                type="text"
-                v-model="packMemberManualInput"
-                :placeholder="t('pack.member_manual')"
-                @keydown.enter.prevent="packAddManualMember()"
-                autocomplete="off"
-              />
-              <button class="btn-sm" @click="packAddManualMember()">{{ t('pack.member_add') }}</button>
-            </div>
-            <div class="pack-selected" v-if="packMembers.length">
-              <span class="pack-selected-label">{{ t('pack.selected_label') }}</span>
-              <span v-for="m in packMembers" :key="m" class="pack-selected-tag">
-                {{ m }}
-                <button class="pack-selected-remove" @click="packRemoveMember(m)">×</button>
+                <span class="pack-picker-item-cat">{{ getCategory(p.category).icon }} {{ getCategory(p.category).name }}</span>
               </span>
-            </div>
+            </label>
+            <div v-if="packPickerItems.length === 0" class="pack-picker-empty">{{ t('store.picker.no_more') }}</div>
+          </div>
+          <div v-else class="pack-picker-empty">{{ t('common.loading') }}</div>
+          <div class="pack-picker-pages">
+            <button class="page-btn" :disabled="packPickerPage <= 1" @click="packPickerPrev()">‹</button>
+            <span style="font-size:0.8rem;color:var(--text-dim)">{{ t('common.page', { page: packPickerPage }) }}</span>
+            <button
+              class="page-btn"
+              :disabled="packPickerPage * PACK_PICKER_LIMIT >= packPickerTotal"
+              @click="packPickerNext()"
+            >›</button>
+          </div>
+          <div class="pack-picker-manual">
+            <input
+              type="text"
+              v-model="packMemberManualInput"
+              :placeholder="t('pack.member_manual')"
+              @keydown.enter.prevent="packAddManualMember()"
+              autocomplete="off"
+            />
+            <button class="btn-sm" @click="packAddManualMember()">{{ t('pack.member_add') }}</button>
+          </div>
+          <div class="pack-selected" v-if="packMembers.length">
+            <span class="pack-selected-label">{{ t('pack.selected_label') }}</span>
+            <span v-for="m in packMembers" :key="m" class="pack-selected-tag">
+              {{ m }}
+              <button class="pack-selected-remove" @click="packRemoveMember(m)">×</button>
+            </span>
           </div>
         </div>
-        <div class="modal-btns">
-          <button class="btn" @click="packCloseModal('packCreateModal')">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" :disabled="packCreateSubmitting" @click="packCreateSubmit()">
-            {{ packCreateSubmitting ? (packEditEntry ? t('pack.saving') : t('pack.creating')) : (packEditEntry ? t('pack.save_changes') : t('pack.publish')) }}
-          </button>
-        </div>
-        <div class="modal-err">{{ packCreateErr }}</div>
       </div>
-    </div>
+      <div class="modal-btns">
+        <button class="btn" @click="showPackCreateModal = false">{{ t('common.cancel') }}</button>
+        <button class="btn btn-primary" :disabled="packCreateSubmitting" @click="packCreateSubmit()">
+          {{ packCreateSubmitting ? (packEditEntry ? t('pack.saving') : t('pack.creating')) : (packEditEntry ? t('pack.save_changes') : t('pack.publish')) }}
+        </button>
+      </div>
+      <div class="modal-err">{{ packCreateErr }}</div>
+    </SiteDialog>
 
     <!-- Comments modal (pack) -->
     <PluginCommentsModal
@@ -1848,109 +1736,30 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   font-size: 0.8rem;
   color: var(--text-dim);
 }
-/* ── Modal backdrop ────────────────────────────── */
-:where(.plugin-store) .modal-backdrop {
-  display: none;
-  position: fixed;
-  inset: 0;
-  background: var(--overlay);
-  z-index: 100;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-:where(.plugin-store) .modal-backdrop.show {
-  display: flex;
-}
-
-/* ── Modal card ────────────────────────────────── */
-:where(.plugin-store) .modal {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 24px 28px;
-  max-width: 420px;
-  width: 100%;
-  box-shadow: 0 12px 40px var(--shadow-color);
-  position: relative;
-}
-:where(.plugin-store) .modal.wide {
-  max-width: 720px;
-}
-:where(.plugin-store) .modal.large {
-  max-width: 860px;
-  max-height: calc(100vh - 32px);
+:where(.plugin-store) .store-dialog.large .dialog-content {
+  max-height: calc(100dvh - 34px);
   display: flex;
   flex-direction: column;
 }
-:where(.plugin-store) .modal.large .modal-header {
-  flex-shrink: 0;
-}
-:where(.plugin-store) .modal.large .readme-plugin-info {
+:where(.plugin-store) .store-dialog.large .readme-plugin-info {
   flex-shrink: 0;
   max-height: 38vh;
   overflow-y: auto;
   padding-inline-end: max(12px, var(--scrollbar-overlay-inset));
 }
-:where(.plugin-store) .modal.large .modal-body {
+:where(.plugin-store) .store-dialog.large .modal-body {
   flex: 1;
   min-height: 0;
   max-height: none;
 }
-:where(.plugin-store) .modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 14px;
-}
-:where(.plugin-store) .modal-header h3 {
-  margin: 0;
-  font-size: 1.05rem;
-  color: var(--text-strong);
-}
-:where(.plugin-store) .modal-close {
-  background: none;
-  border: none;
-  font-size: 22px;
-  cursor: pointer;
-  color: var(--text-dim);
-  line-height: 1;
-  transition: color 0.15s;
-  flex-shrink: 0;
-}
-:where(.plugin-store) .modal-close:hover {
-  color: var(--text-strong);
-}
-:where(.plugin-store) .modal label {
+:where(.plugin-store) .store-dialog label {
   display: block;
   font-size: 0.82rem;
   color: var(--text-dim);
   margin-bottom: 4px;
 }
-:where(.plugin-store) .modal input {
+:where(.plugin-store) .store-dialog input {
   margin-bottom: 12px;
-}
-:where(.plugin-store) .modal-tabs {
-  display: flex;
-  gap: 0;
-  margin-bottom: 16px;
-  border-bottom: 2px solid var(--border);
-}
-:where(.plugin-store) .modal-tab {
-  padding: 6px 16px;
-  cursor: pointer;
-  font-size: 0.9rem;
-  border: none;
-  background: none;
-  color: var(--text-dim);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -2px;
-  font-family: inherit;
-}
-:where(.plugin-store) .modal-tab.active {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
-  font-weight: 600;
 }
 :where(.plugin-store) .modal-btns {
   display: flex;
@@ -2127,18 +1936,9 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   user-select: all;
 }
 :where(.plugin-store) .pack-detail-cover {
-  width: 100%;
   aspect-ratio: 16 / 7;
-  overflow: hidden;
   border-radius: 10px;
   margin-bottom: 12px;
-  background: var(--surface-inset);
-}
-:where(.plugin-store) .pack-detail-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
 }
 :where(.plugin-store) .pack-detail-actions {
   display: flex;

@@ -1,4 +1,5 @@
-import { t } from '../i18n'
+import { computed } from 'vue'
+import { locale, t } from '../i18n'
 
 export type PluginBranch = 'master' | 'dev'
 
@@ -42,4 +43,23 @@ export function getCategory(slug: string) {
 
 export function downloadPluginUrl(plugin: Plugin) {
   return `/plugins/download/${encodeURIComponent(plugin.filename)}?branch=${plugin.branch}`
+}
+
+const compactCount = computed(() => new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 }))
+const exactCount = computed(() => new Intl.NumberFormat(locale.value))
+
+export function formatActivityCount(count: number) {
+  return count < 10_000 ? String(count) : compactCount.value.format(count)
+}
+
+export function formatExactCount(count: number) {
+  return exactCount.value.format(count)
+}
+
+export function pluginCommentHash(id: number) {
+  return `#comment-${id}`
+}
+
+export function pluginCommentAnchor(hash: string) {
+  return /^#comment-[1-9]\d*$/.test(hash) ? hash.slice(1) : undefined
 }

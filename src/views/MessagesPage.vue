@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
+import type { RouteLocationRaw } from 'vue-router'
 import { useMessagesStore } from '../stores/messages'
 import { useAuthStore } from '../stores/auth'
 import { t, type MessageKey } from '../i18n'
+import { pluginCommentHash } from '../utils/plugins'
 
 interface Notification {
   id: number
@@ -10,12 +12,35 @@ interface Notification {
   content: string
   created_at: string
   is_read: boolean
+  notification_type: string
+  related_entry: string | null
+  related_comment_id: number | null
+}
+
+function shortcut(item: Notification): { to: RouteLocationRaw; label: MessageKey } | undefined {
+  if (!item.related_entry) return
+  const params = { entry: item.related_entry }
+  const query = { via: 'messages' }
+  switch (item.notification_type) {
+    case 'reply':
+    case 'plugin_comment':
+      return {
+        to: {
+          name: 'pluginDetail', params, query: { ...query, comments: '1' },
+          hash: item.related_comment_id ? pluginCommentHash(item.related_comment_id) : undefined,
+        },
+        label: item.related_comment_id ? 'store.notif.open_comment' : 'store.notif.open_comments',
+      }
+    case 'favorite_plugin_update':
+    case 'followed_developer_release':
+      return { to: { name: 'pluginDetail', params, query }, label: 'store.notif.open_plugin' }
+  }
 }
 
 const auth = useAuthStore()
 const inbox = useMessagesStore()
 const view = ref<'list' | 'settings'>('list')
-const items = ref<Notification[]>([])
+const items = ref<(Notification & { shortcut: ReturnType<typeof shortcut> })[]>([])
 const busy = ref(false)
 const error = ref<MessageKey | ''>('')
 const message = ref<MessageKey | ''>('')
@@ -55,7 +80,7 @@ async function loadItems(signal: AbortSignal) {
   const response = await request('/notifications', { signal })
   const data: Notification[] = await response.json()
   if (!signal.aborted) {
-    items.value = data
+    items.value = data.map(item => ({ ...item, shortcut: shortcut(item) }))
     listedCount = count
   }
 }
@@ -145,7 +170,10 @@ onUnmounted(() => panelRequest?.abort())
         <li v-for="item in items" :key="item.id" :class="{ unread: !item.is_read }">
           <div><strong>{{ item.title }}</strong><span v-if="!item.is_read" class="unread-label">{{ t('store.notif.unread_item') }}</span></div>
           <p>{{ item.content }}</p>
-          <small>{{ item.created_at }}</small>
+          <div class="message-footer">
+            <small>{{ item.created_at }}</small>
+            <RouterLink v-if="item.shortcut" class="btn" :to="item.shortcut.to">{{ t(item.shortcut.label) }}</RouterLink>
+          </div>
         </li>
       </ul>
     </template>
@@ -187,6 +215,8 @@ onUnmounted(() => panelRequest?.abort())
 .messages li.unread { border-inline-start-color: var(--accent); background: var(--surface); }
 .messages p { margin: 4px 0; white-space: pre-wrap; }
 .messages small { color: var(--text-dim); }
+.message-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.message-footer .btn:hover { text-decoration: none; }
 .unread-label { color: var(--accent); margin-inline-start: 8px; font-size: .8rem; }
 .error { color: var(--danger); }
 </style>

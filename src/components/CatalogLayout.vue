@@ -93,11 +93,10 @@ defineExpose({ resetScroll })
   border-radius: 6px;
   background: var(--surface);
   color: var(--text);
-  color-scheme: dark;
   font: inherit;
   font-size: .85rem;
 }
-.catalog-sidebar { grid-area: filters; }
+.catalog-sidebar { grid-area: filters; background: var(--bg); }
 .catalog-manage { grid-area: manage; max-height: 25dvh; overflow: auto; padding-inline-end: var(--scrollbar-overlay-inset); }
 .catalog-list {
   grid-area: list;
@@ -108,8 +107,8 @@ defineExpose({ resetScroll })
   padding-inline-end: max(3px, var(--scrollbar-overlay-inset));
 }
 .catalog-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 255px), 1fr)); gap: 12px; }
-.catalog-pages { grid-area: pages; }
+.catalog-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 12px; }
+.catalog-pages { grid-area: pages; background: var(--bg); }
 .catalog-list :slotted(.catalog-status) { padding: 20px 8px; text-align: center; color: var(--text-dim); }
 @media (max-width: 760px) {
   .plugin-catalog { grid-template: "tools" auto "filters" auto "manage" auto "list" minmax(0, 1fr) "pages" auto / minmax(0, 1fr); }

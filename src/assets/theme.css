@@ -7,7 +7,6 @@
     --border: #373a40;
     --accent: #4dabf7;
     --accent-hover: #74c0fc;
-    --banner-accent: #7bc5ff;
     --profile-overlay: #0d1117;
     --accent2: #69db7c;
     --warn: #ffa94d;
@@ -63,7 +62,6 @@
     --border: #3b5649;
     --accent: #83dfbc;
     --accent-hover: #aef0d5;
-    --banner-accent: #a3f2d2;
     --profile-overlay: var(--bg);
     --accent2: #9be57c;
     --warn: #f4b860;
@@ -86,7 +84,6 @@
     --border: #474038;
     --accent: #d9b382;
     --accent-hover: #ecd0a6;
-    --banner-accent: #ecd0a6;
     --profile-overlay: var(--bg);
     --accent2: #8ec982;
     --warn: #eba048;
@@ -109,7 +106,6 @@
     --border: #2c435e;
     --accent: #5cc8ff;
     --accent-hover: #8cd8ff;
-    --banner-accent: #8cd8ff;
     --profile-overlay: #0b1118;
     --accent2: #5ce1b6;
     --warn: #ffbe5c;
@@ -153,7 +149,6 @@
     --border: #4a3a2b;
     --accent: #f0a84b;
     --accent-hover: #f7be72;
-    --banner-accent: #f7be72;
     --profile-overlay: #140f0b;
     --accent2: #9ad16b;
     --warn: #ffd166;
@@ -197,7 +192,6 @@
     --border: #3d3759;
     --accent: #b197fc;
     --accent-hover: #cbb8ff;
-    --banner-accent: #cbb8ff;
     --profile-overlay: #100e18;
     --accent2: #74d6c1;
     --warn: #f6b96b;
@@ -241,7 +235,6 @@
     --border: #4d373d;
     --accent: #ff7b6b;
     --accent-hover: #ffa094;
-    --banner-accent: #ffa094;
     --profile-overlay: #130e10;
     --accent2: #f4be63;
     --warn: #ffd166;
@@ -286,7 +279,6 @@
     --border: #c9dcc6;
     --accent: #3b8754;
     --accent-hover: #2d6d42;
-    --banner-accent: #2d6d42;
     --profile-overlay: #dde9db;
     --accent2: #5b8c3e;
     --warn: #a66914;
@@ -334,7 +326,6 @@
     --border: #edccd8;
     --accent: #c93b72;
     --accent-hover: #b02e61;
-    --banner-accent: #b02e61;
     --profile-overlay: #f6dfe7;
     --accent2: #8a63c9;
     --warn: #b26a00;
@@ -381,7 +372,6 @@
     --border: #34343a;
     --accent: #e6e6e6;
     --accent-hover: #ffffff;
-    --banner-accent: #f4f4f5;
     --profile-overlay: #08080a;
     --accent2: #b9b9bf;
     --warn: #d0d0d4;
@@ -414,7 +404,6 @@
     --border: #cdd1d7;
     --accent: #1c7ed6;
     --accent-hover: #1864ab;
-    --banner-accent: #1864ab;
     --profile-overlay: #dfe3e7;
     --accent2: #2b8a3e;
     --warn: #a85b00;
@@ -472,10 +461,10 @@
     }
 }
 
-html { background: var(--bg); }
+html { background: var(--bg); font-size: 106.25%; }
 
 body {
-    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.7;
@@ -667,15 +656,6 @@ input:focus { outline: none; border-color: var(--accent); }
     }
     .cards {
         grid-template-columns: repeat(2, 1fr) !important;
-    }
-
-    .modal {
-        max-width: 100% !important;
-        margin: 10px;
-        padding: 16px !important;
-    }
-    .modal-backdrop {
-        padding: 10px;
     }
 
     .plugin-grid {

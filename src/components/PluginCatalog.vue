@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import CatalogLayout from './CatalogLayout.vue'
-import PluginCover from './PluginCover.vue'
+import PluginCard from './PluginCard.vue'
 import PluginActions from './PluginActions.vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
@@ -158,51 +158,27 @@ defineExpose({ reload, items, branch })
       </p>
       <p v-else-if="!items.length" class="catalog-status">{{ t('store.empty.plugins') }}</p>
     </template>
-    <article v-for="plugin in items" :key="plugin.entry" class="plugin-card plugin-card-link"
-      :class="{ 'plugin-card-deprecated': plugin.deprecated, 'plugin-card-selected': selected.has(plugin.entry) }">
-      <div v-if="selectable || canDelete(plugin)" class="card-management">
+    <PluginCard v-for="plugin in items" :key="plugin.entry" :item="plugin" :detail-to="detailTo(plugin)"
+      :revision="coverRevisions?.[plugin.entry]" :deprecated="plugin.deprecated" :selected="selected.has(plugin.entry)">
+      <template v-if="selectable || canDelete(plugin)" #management>
         <button v-if="canDelete(plugin)" type="button" class="btn-sm btn-danger-sm"
           :aria-label="t('common.delete') + ' ' + plugin.name" @click="emit('delete', plugin)">{{ t('common.delete') }}</button>
         <label v-if="selectable" class="card-select" :title="t('store.admin.select_plugin')">
           <input v-model="selected" type="checkbox" :value="plugin.entry"
             :aria-label="t('store.admin.select_plugin') + ' ' + plugin.name" />
         </label>
-      </div>
-      <PluginCover :plugin="plugin" :revision="coverRevisions?.[plugin.entry]" />
-      <div class="card-body">
-        <div class="card-meta-row">
-          <span :class="['card-category', 'cat-' + plugin.category]">
-            {{ getCategory(plugin.category).icon }} {{ getCategory(plugin.category).name }}
-          </span>
-          <time class="card-date" :datetime="plugin.published_at?.slice(0, 10) || undefined" :title="t('dev.field.published')">
-            {{ plugin.published_at?.slice(0, 10) || '—' }}
-          </time>
-        </div>
-        <h3 class="card-title" :title="plugin.name"><RouterLink class="card-detail-link" :to="detailTo(plugin)">{{ plugin.name }}</RouterLink></h3>
-        <div v-if="plugin.deprecated" class="card-deprecated-badge">
-          ⛔ {{ t('store.deprecated.label') }}
-        </div>
-        <div class="card-author">
-          <RouterLink :to="{ name: 'developer', params: { username: plugin.by } }" class="card-author-profile">
-            <span class="author-avatar-link">
-              <img :src="'/api/users/' + encodeURIComponent(plugin.by) + '/avatar'" alt="" loading="lazy"
-                @error="($event.target as HTMLImageElement).hidden = true" />
-            </span>
-            {{ plugin.by }}
-          </RouterLink>
-          <span class="card-version">v{{ plugin.version }}</span>
-          <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ plugin.branch }}</span>
-          <span v-if="plugin.branch === 'dev' && plugin.release_version" class="card-release-version">
-            {{ t('store.field.release_version') }} {{ plugin.release_version }}
-          </span>
-        </div>
-        <p class="card-desc">{{ plugin.desc }}</p>
-      </div>
-      <div class="card-footer">
+      </template>
+      <template #metadata>
+        <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ plugin.branch }}</span>
+        <span v-if="plugin.branch === 'dev' && plugin.release_version" class="card-release-version">
+          {{ t('store.field.release_version') }} {{ plugin.release_version }}
+        </span>
+      </template>
+      <template #actions>
         <PluginActions :plugin="plugin" :comments-to="detailTo(plugin, true)" @need-login="emit('need-login')"
           @like-count="plugin.like_count = $event" @favorite-count="plugin.favorite_count = $event" />
-      </div>
-    </article>
+      </template>
+    </PluginCard>
   </CatalogLayout>
 </template>
 

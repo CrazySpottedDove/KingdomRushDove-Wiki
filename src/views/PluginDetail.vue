@@ -7,16 +7,20 @@ import PluginActions from '../components/PluginActions.vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import { mdToHtml } from '../utils/markdown'
-import { getCategory, type Plugin } from '../utils/plugins'
+import { getCategory, pluginCommentAnchor, type Plugin } from '../utils/plugins'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const entry = computed(() => String(route.params.entry))
 const branch = computed(() => route.query.branch === 'dev' ? 'dev' : 'master')
+const commentAnchor = computed(() => pluginCommentAnchor(route.hash))
+const openCommentsOnArrival = computed(() => route.query.comments === '1' || !!commentAnchor.value)
+const fromMessages = computed(() => route.query.via === 'messages')
 const fromAuthor = computed(() => typeof route.query.from === 'string' ? route.query.from : undefined)
 const backTo = computed(() => {
-  const { from, comments, ...query } = route.query
+  if (fromMessages.value) return { name: 'messages' }
+  const { from, comments, via, ...query } = route.query
   return fromAuthor.value
     ? { name: 'developer', params: { username: fromAuthor.value }, query }
     : { name: 'plugins', query }
@@ -35,6 +39,18 @@ const deleteError = ref('')
 const copyStatus = ref('')
 const category = computed(() => getCategory(plugin.value?.category || 'other'))
 
+async function fetchPlugin(entry: string, branch: 'master' | 'dev', signal?: AbortSignal): Promise<Plugin | undefined> {
+  const resp = await fetch('/plugins/entries', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ entries: [entry], branch }),
+    signal,
+  })
+  if (!resp.ok) throw new Error(String(resp.status))
+  const data: { items: Plugin[] } = await resp.json()
+  return data.items[0]
+}
+
 async function load(signal?: AbortSignal) {
   plugin.value = undefined
   loading.value = true
@@ -46,16 +62,13 @@ async function load(signal?: AbortSignal) {
   deleteError.value = ''
   copyStatus.value = ''
   try {
-    const resp = await fetch('/plugins/entries', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ entries: [entry.value], branch: branch.value }),
-      signal,
-    })
-    if (!resp.ok) throw new Error(String(resp.status))
-    const data = await resp.json()
+    const requestedEntry = entry.value
+    let item = await fetchPlugin(requestedEntry, branch.value, signal)
+    if (!item && !signal?.aborted && fromMessages.value && branch.value === 'master') {
+      item = await fetchPlugin(requestedEntry, 'dev', signal)
+    }
     if (signal?.aborted) return
-    plugin.value = data.items[0]
+    plugin.value = item
     if (plugin.value) {
       readmeLoading.value = true
       void loadReadme(plugin.value, signal)
@@ -65,7 +78,6 @@ async function load(signal?: AbortSignal) {
   } finally {
     if (!signal?.aborted) loading.value = false
   }
-  if (!signal?.aborted && plugin.value && route.query.comments === '1') await openComments()
 }
 
 async function loadReadme(item: Plugin, signal?: AbortSignal) {
@@ -92,6 +104,16 @@ watch([entry, branch], (_, __, onCleanup) => {
   reload()
   onCleanup(() => request?.abort())
 }, { immediate: true })
+
+watch([plugin, openCommentsOnArrival, commentAnchor], ([item, open, anchor], [, wasOpen]) => {
+  if (!item) return
+  if (open) {
+    if (anchor) showComments.value = true
+    else void openComments()
+  } else if (wasOpen) {
+    showComments.value = false
+  }
+})
 
 async function openComments() {
   showComments.value = true
@@ -150,7 +172,7 @@ async function deletePlugin() {
   <main class="plugin-detail-page">
     <div class="detail-layout" :class="{ 'show-comments': showComments }">
       <nav class="detail-navigation" :aria-label="t('dev.plugin_detail')">
-        <RouterLink class="btn detail-back" :to="backTo">← {{ t(fromAuthor ? 'store.detail.back_author' : 'dev.back_to_store') }}</RouterLink>
+        <RouterLink class="btn detail-back" :to="backTo">← {{ t(fromMessages ? 'store.detail.back_messages' : fromAuthor ? 'store.detail.back_author' : 'dev.back_to_store') }}</RouterLink>
         <template v-if="plugin">
           <button type="button" class="btn" :aria-pressed="!showComments" aria-controls="detail-introduction"
             @click="showIntroduction">
@@ -230,7 +252,7 @@ async function deletePlugin() {
             </div>
             <div id="detail-comments-body">
               <PluginCommentsModal :key="plugin.entry" v-model="showComments" inline :entry="plugin.entry"
-                :plugin-name="plugin.name" :plugin-author="plugin.by"
+                :plugin-name="plugin.name" :plugin-author="plugin.by" :comment-anchor="commentAnchor"
                 @count-change="(_, count) => { if (plugin) plugin.comment_count = count }" @need-login="auth.loginOpen = true" />
             </div>
           </section>

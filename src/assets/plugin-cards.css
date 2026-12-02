@@ -129,7 +129,7 @@
   gap: 6px;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-category {
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   padding: 2px 8px;
   border-radius: 10px;
   font-weight: 600;
@@ -230,10 +230,10 @@
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-version {
   color: var(--text-dim);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-branch {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   line-height: 1;
   padding: 2px 6px;
   border-radius: 4px;
@@ -249,7 +249,7 @@
   --chip-c: #ffd58a;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-release-version {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   line-height: 1;
   padding: 2px 6px;
   border-radius: 4px;
@@ -258,7 +258,7 @@
   background: color-mix(in srgb, #9fe4a6 14%, var(--field-deep));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-desc {
-  font-size: 0.8rem;
+  font-size: 0.88rem;
   color: var(--text-dim);
   line-height: 1.5;
   display: -webkit-box;
@@ -274,7 +274,7 @@
 .card-date {
   color: var(--text-dim);
   white-space: nowrap;
-  font-size: .75rem;
+  font-size: .8rem;
   font-variant-numeric: tabular-nums;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .btn-sm {
@@ -346,22 +346,24 @@
 .pack-card-activity { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .card-action {
   display: grid;
-  place-content: center;
+  align-content: center;
   gap: 2px;
   min-height: 44px;
   min-width: 0;
-  padding: 3px;
+  padding: 3px 2px;
   text-align: center;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   font: inherit;
-  font-size: .73rem;
+  font-size: .8rem;
+  line-height: 1.35;
   color: var(--text);
   cursor: pointer;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
 }
-.card-action > span:first-child { font-size: .85rem; font-variant-numeric: tabular-nums; }
+.card-action > span { overflow: hidden; text-overflow: ellipsis; }
+.card-action > span:first-child { font-size: .88rem; font-variant-numeric: tabular-nums; }
 .card-action:hover, .card-action:focus-visible {
   border-color: var(--accent);
   color: var(--text-strong);
@@ -371,3 +373,10 @@
 .card-action:disabled { cursor: not-allowed; opacity: .65; }
 .card-action.liked { color: var(--danger); }
 .card-action.favorited { color: var(--warn); }
+
+@media (max-width: 480px) {
+  :where(.plugin-store, .plugin-catalog) .card-footer { padding-inline: 4px; }
+  .card-activity:lang(en):not(.pack-card-activity) {
+    grid-template-columns: minmax(0, .75fr) minmax(0, 1fr) repeat(2, minmax(0, 1.125fr));
+  }
+}

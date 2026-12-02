@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatBytes } from '../utils/format'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { t } from '../i18n'
@@ -127,18 +128,6 @@ const downloadUrl = computed(() => {
   return url
 })
 const lineOptions = [100, 200, 500, 1000, 2000]
-
-function fmtBytes(bytes: number): string {
-  if (!bytes) return '0 B'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let i = 0
-  let v = bytes
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i++
-  }
-  return `${v.toFixed(v >= 100 || i === 0 ? 0 : 1)} ${units[i]}`
-}
 
 function kindLabel(): string {
   if (kind.value === 'err') return t('logs.kind.err')
@@ -305,7 +294,7 @@ onUnmounted(() => {
       <a v-if="data" class="btn" :href="downloadUrl" download>{{ t('logs.download') }}</a>
       <button v-if="auth.isAdmin" class="btn btn-danger" :disabled="loading" @click="deleteLog">{{ t('logs.delete') }}</button>
       <span v-if="data" style="color:var(--text-dim);font-size:.9rem">
-        <code>{{ data.path }}</code> · {{ t('logs.size', { size: fmtBytes(data.size) }) }}
+        <code>{{ data.path }}</code> · {{ t('logs.size', { size: formatBytes(data.size) }) }}
         <template v-if="data.truncated"> · {{ t('logs.truncated') }}</template>
       </span>
       <span v-if="kind === 'metrics'" style="color:var(--text-dim);font-size:.9rem">按所选日期的全部采样记录聚合</span>
@@ -320,7 +309,7 @@ onUnmounted(() => {
         <div v-for="category in metrics.categories" :key="category.name" class="metric-card">
           <span>{{ category.name === 'plugin' ? '插件相关' : category.name === 'update' ? '本体更新相关' : '网页相关' }}</span>
           <strong>{{ category.requests }} 次请求</strong>
-          <small>{{ fmtBytes(category.response_bytes) }} · 平均 {{ category.avg_ms.toFixed(1) }} ms · 最大 {{ category.max_ms }} ms</small>
+          <small>{{ formatBytes(category.response_bytes) }} · 平均 {{ category.avg_ms.toFixed(1) }} ms · 最大 {{ category.max_ms }} ms</small>
         </div>
       </div>
       <table v-if="metrics.stages.length" class="metrics-table">
@@ -344,7 +333,7 @@ onUnmounted(() => {
             <td>{{ request.category === 'plugin' ? '插件' : request.category === 'update' ? '更新' : '网页' }}</td>
             <td><code>{{ request.path }}</code></td>
             <td>{{ request.elapsed_ms }} ms</td>
-            <td>{{ fmtBytes(request.response_bytes) }}</td>
+            <td>{{ formatBytes(request.response_bytes) }}</td>
             <td>{{ request.status }}</td>
           </tr>
         </tbody>

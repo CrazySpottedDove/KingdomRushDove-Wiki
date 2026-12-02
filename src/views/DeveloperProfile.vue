@@ -3,6 +3,8 @@ import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import PluginCatalog from '../components/PluginCatalog.vue'
+import SiteDialog from '../components/SiteDialog.vue'
+import { pickImage } from '../utils/filePicker'
 import { mdToHtml } from '../utils/markdown'
 import { t } from '../i18n'
 
@@ -33,7 +35,7 @@ const devData = ref<DevData | null>(null)
 const bannerUrl = computed(() => {
   const profile = devData.value
   return profile && profile.username === targetUser.value && profile.banner_filename
-    ? `/api/users/${encodeURIComponent(profile.username)}/banner`
+    ? `/api/users/${encodeURIComponent(profile.username)}/banner?v=${encodeURIComponent(profile.banner_filename)}`
     : ''
 })
 const loading = ref(true)
@@ -136,34 +138,24 @@ async function batchChangeCover() {
   }
 }
 
-function changeCoverForEntry(entry: string): Promise<void> {
-  return new Promise(resolve => {
-    const input = document.createElement('input')
-    input.type = 'file'
-    input.accept = 'image/*'
-    input.oncancel = () => resolve()
-    input.onchange = async () => {
-      const file = input.files?.[0]
-      if (!file) { resolve(); return }
-      if (file.size > 2 * 1024 * 1024) {
-        alert(t('dev.cover_too_large', { entry }))
-        resolve(); return
-      }
-      try {
-        const resp = await fetch(`/plugins/${encodeURIComponent(entry)}/cover`, {
-          method: 'POST',
-          headers: auth.bearerHeaders(),
-          body: file,
-        })
-        if (resp.ok) coverRevisions.value[entry] = Date.now()
-        else alert(t('dev.cover_upload_failed', { entry, error: await resp.text() }))
-      } catch (error) {
-        alert(t('dev.cover_upload_failed', { entry, error: String(error) }))
-      }
-      resolve()
-    }
-    input.click()
-  })
+async function changeCoverForEntry(entry: string) {
+  const file = await pickImage()
+  if (!file) return
+  if (file.size > 2 * 1024 * 1024) {
+    alert(t('dev.cover_too_large', { entry }))
+    return
+  }
+  try {
+    const resp = await fetch(`/plugins/${encodeURIComponent(entry)}/cover`, {
+      method: 'POST',
+      headers: auth.bearerHeaders(),
+      body: file,
+    })
+    if (resp.ok) coverRevisions.value[entry] = Date.now()
+    else alert(t('dev.cover_upload_failed', { entry, error: await resp.text() }))
+  } catch (error) {
+    alert(t('dev.cover_upload_failed', { entry, error: String(error) }))
+  }
 }
 
 async function batchDelete() {
@@ -206,72 +198,43 @@ async function toggleFollowDeveloper() {
   } catch { /* ignore */ }
 }
 
-// Edit avatar/banner
-function editAvatar() {
+async function editProfileImage(kind: 'avatar' | 'banner') {
   if (!isOwnProfile.value) return
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = 'image/*'
-  input.onchange = async () => {
-    const file = input.files?.[0]
-    if (!file) return
-    const resp = await fetch(`/api/users/${encodeURIComponent(targetUser.value!)}/avatar`, {
-      method: 'POST',
-      headers: auth.bearerHeaders(),
-      body: file,
-    })
-    if (resp.ok) await loadProfile()
-  }
-  input.click()
-}
-
-function editBanner() {
-  if (!isOwnProfile.value) return
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = 'image/*'
-  input.onchange = async () => {
-    const file = input.files?.[0]
-    if (!file) return
-    const resp = await fetch(`/api/users/${encodeURIComponent(targetUser.value!)}/banner`, {
-      method: 'POST',
-      headers: auth.bearerHeaders(),
-      body: file,
-    })
-    if (resp.ok) await loadProfile()
-  }
-  input.click()
+  const username = targetUser.value
+  const file = await pickImage()
+  if (!file || targetUser.value !== username || !isOwnProfile.value) return
+  const resp = await fetch(`/api/users/${encodeURIComponent(username)}/${kind}`, {
+    method: 'POST',
+    headers: auth.bearerHeaders(),
+    body: file,
+  })
+  if (resp.ok && targetUser.value === username) await loadProfile()
 }
 
 function donationCodeUrl() {
   return `/api/users/${encodeURIComponent(targetUser.value!)}/donation`
 }
 
-function uploadDonationCode() {
+async function uploadDonationCode() {
   if (!isOwnProfile.value) return
-  const input = document.createElement('input')
-  input.type = 'file'
-  input.accept = 'image/png,image/jpeg,image/webp'
-  input.onchange = async () => {
-    const file = input.files?.[0]
-    if (!file) return
-    if (file.size > 5 * 1024 * 1024) {
-      alert(t('dev.donation_too_large'))
-      return
-    }
-    try {
-      const resp = await fetch(donationCodeUrl(), {
-        method: 'POST',
-        headers: auth.bearerHeaders(),
-        body: file,
-      })
-      if (!resp.ok) alert(t('dev.donation_upload_failed', { error: await resp.text() }))
-      else await loadProfile()
-    } catch (e: any) {
-      alert(t('dev.donation_upload_failed', { error: e.message }))
-    }
+  const username = targetUser.value
+  const file = await pickImage('image/png,image/jpeg,image/webp')
+  if (!file || targetUser.value !== username || !isOwnProfile.value) return
+  if (file.size > 5 * 1024 * 1024) {
+    alert(t('dev.donation_too_large'))
+    return
   }
-  input.click()
+  try {
+    const resp = await fetch(donationCodeUrl(), {
+      method: 'POST',
+      headers: auth.bearerHeaders(),
+      body: file,
+    })
+    if (!resp.ok) alert(t('dev.donation_upload_failed', { error: await resp.text() }))
+    else if (targetUser.value === username) await loadProfile()
+  } catch (e: any) {
+    alert(t('dev.donation_upload_failed', { error: e.message }))
+  }
 }
 
 async function deleteDonationCode() {
@@ -299,12 +262,9 @@ watch(targetUser, (_, __, onCleanup) => {
 </script>
 
 <template>
-  <div id="pageBackground" class="page-background" :class="{ 'has-banner': bannerUrl }">
-    <div v-if="bannerUrl" id="pageBgImage" class="page-background-image" :style="{ backgroundImage: `url('${bannerUrl}')` }"></div>
-    <div class="page-background-overlay"></div>
-  </div>
-
   <main class="page-wrap developer-page">
+    <div v-if="bannerUrl" class="profile-background" aria-hidden="true"
+      :style="{ '--profile-banner': `url(${JSON.stringify(bannerUrl)})` }"></div>
     <div v-if="loading" style="text-align:center;padding:60px;color:var(--text-dim)">⏳ {{ t('common.loading') }}</div>
 
     <div v-else-if="notFound" class="not-found">
@@ -313,9 +273,9 @@ watch(targetUser, (_, __, onCleanup) => {
       <router-link to="/plugins" class="btn btn-primary" style="margin-top:16px;display:inline-block">← {{ t('dev.back_to_store') }}</router-link>
     </div>
 
-    <div v-else-if="devData" class="profile-content" :class="{ 'has-banner': bannerUrl }" :key="targetUser">
+    <div v-else-if="devData" class="profile-content" :key="targetUser">
       <div class="profile-header">
-        <div class="profile-avatar" id="profileAvatar" :class="{ 'can-edit': isOwnProfile }" @click="isOwnProfile && editAvatar()">
+        <div class="profile-avatar" id="profileAvatar" :class="{ 'can-edit': isOwnProfile }" @click="isOwnProfile && editProfileImage('avatar')">
           <template v-if="devData.avatar_filename">
             <img :src="'/api/users/' + encodeURIComponent(devData.username) + '/avatar'" alt="Avatar" loading="lazy" />
           </template>
@@ -337,8 +297,8 @@ watch(targetUser, (_, __, onCleanup) => {
         </div>
         <div class="profile-actions">
           <button v-if="isOwnProfile" type="button" class="btn" @click="auth.clearUserAuth()">{{ t('common.logout') }}</button>
-          <button v-if="auth.userAuth && !isOwnProfile"
-            :class="['btn', 'btn-follow-dev', { following: auth.myFollowedDevs.has(targetUser!) }]"
+          <button v-if="auth.userAuth && !isOwnProfile" type="button" class="btn btn-follow-dev"
+            :class="{ 'btn-primary': !auth.myFollowedDevs.has(targetUser) }"
             @click="toggleFollowDeveloper">
             {{ auth.myFollowedDevs.has(targetUser!) ? t('dev.following') : t('dev.follow') }}
           </button>
@@ -349,7 +309,7 @@ watch(targetUser, (_, __, onCleanup) => {
         <summary>{{ t('dev.about') }}</summary>
         <div class="profile-more-content">
           <div class="banner-edit-inline" id="bannerEditInline" v-show="isOwnProfile">
-            <button class="btn" @click="editBanner">📷 {{ t('dev.change_banner') }}</button>
+            <button class="btn" @click="editProfileImage('banner')">📷 {{ t('dev.change_banner') }}</button>
           </div>
 
           <div class="profile-stats" id="profileStats">
@@ -428,60 +388,35 @@ watch(targetUser, (_, __, onCleanup) => {
         <template v-if="manageMode && isOwnProfile" #manage>
           <div id="manageToolbar" class="manage-toolbar">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-              <button class="btn-sm" style="border-color:#4a9eff" @click="selectAllPlugins">{{ t('store.admin.select_all') }}</button>
-              <button class="btn-sm" style="border-color:#666" @click="deselectAllPlugins">{{ t('dev.deselect') }}</button>
+              <button class="btn" @click="selectAllPlugins">{{ t('store.admin.select_all') }}</button>
+              <button class="btn" @click="deselectAllPlugins">{{ t('dev.deselect') }}</button>
               <span style="color:var(--text-dim);margin:0 8px">{{ t('dev.selected_count', { count: selectionCount }) }}</span>
               <div style="flex:1"></div>
-              <button class="btn-sm" style="border-color:#ffa94d;color:#ffa94d" :disabled="selectionCount === 0" @click="batchChangeCover">📷 {{ t('dev.batch_cover') }}</button>
-              <button class="btn-sm btn-danger-sm" :disabled="selectionCount === 0" @click="batchDelete">🗑 {{ t('dev.delete_selected') }}</button>
-              <button class="btn-sm" style="border-color:#51cf66;color:#51cf66" @click="toggleManageMode">{{ t('dev.exit_manage') }}</button>
+              <button class="btn" :disabled="selectionCount === 0" @click="batchChangeCover">📷 {{ t('dev.batch_cover') }}</button>
+              <button class="btn btn-danger" :disabled="selectionCount === 0" @click="batchDelete">🗑 {{ t('dev.delete_selected') }}</button>
+              <button class="btn" @click="toggleManageMode">{{ t('dev.exit_manage') }}</button>
             </div>
           </div>
         </template>
       </PluginCatalog>
     </div>
 
-    <!-- Donation code modal -->
-    <Teleport to="body">
-      <div class="modal-backdrop" :class="{ show: showDonation }" @click.self="showDonation = false">
-        <div class="modal donation-modal">
-          <div class="modal-header">
-            <h3>💖 {{ t('dev.donation_title') }}</h3>
-            <button class="modal-close" @click="showDonation = false">×</button>
-          </div>
-          <img v-if="showDonation && devData?.donation_filename" :src="donationCodeUrl() + '?t=' + devData.donation_filename" :alt="t('dev.donation_alt')" />
-          <p>{{ t('dev.donation_scan_hint') }}</p>
-        </div>
-      </div>
-    </Teleport>
-
+    <SiteDialog :open="showDonation" :title="'💖 ' + t('dev.donation_title')" class="donation-modal"
+      @close="showDonation = false">
+      <img v-if="showDonation && devData?.donation_filename" :src="donationCodeUrl() + '?t=' + devData.donation_filename" :alt="t('dev.donation_alt')" />
+      <p>{{ t('dev.donation_scan_hint') }}</p>
+    </SiteDialog>
   </main>
 </template>
 
 <style scoped>
 :global(body:has(#app > .developer-page)) { padding-bottom: 0; overflow: hidden; }
 :global(#app:has(> .developer-page)) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.developer-page { width: 100%; max-width: none; min-width: 0; min-height: 0; }
+.developer-page { width: 100%; max-width: none; min-width: 0; min-height: 0; isolation: isolate; }
 .profile-content { height: 100%; display: flex; flex-direction: column; }
-.profile-content.has-banner {
-  --surface: color-mix(in srgb, var(--surface-solid) 70%, transparent);
-  --accent: var(--banner-accent);
-  --text-dim: #b8bec8;
-  --text-strong: #fff;
-}
-.profile-content.has-banner :deep(.card-cover-placeholder) {
-  background-color: color-mix(in srgb, var(--code-bg) 48%, transparent);
-}
-.profile-content.has-banner :deep(.catalog-tools input[type="search"]),
-.profile-content.has-banner :is(.bio-editor textarea, .manage-toolbar) {
-  background-color: color-mix(in srgb, var(--bg) 78%, transparent);
-}
-.profile-content.has-banner :deep(.sidebar-content.open) {
-  background-color: color-mix(in srgb, var(--surface-solid) 94%, transparent);
-}
 .profile-more { margin-bottom: 6px; }
 .profile-more summary { width: fit-content; cursor: pointer; color: var(--accent); }
-.profile-more-content { overflow: auto; overscroll-behavior: contain; max-height: 29dvh; padding: 6px 8px; padding-inline-end: max(8px, var(--scrollbar-overlay-inset)); }
+.profile-more-content { background: var(--surface); overflow: auto; overscroll-behavior: contain; max-height: 29dvh; padding: 6px 8px; padding-inline-end: max(8px, var(--scrollbar-overlay-inset)); }
 .profile-plugins-title { margin: 4px 0; justify-content: space-between; }
 .profile-plugins-title .btn { padding: 3px 10px; font-size: .82rem; }
 @media (max-width: 760px) {
@@ -492,11 +427,15 @@ watch(targetUser, (_, __, onCleanup) => {
   .profile-content .profile-info { min-width: 100px; }
   .profile-username { margin-bottom: 0; }
 }
-.page-background { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; background: var(--bg); }
-.page-background-image { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: .82; filter: brightness(.6); }
-.page-background-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: linear-gradient(to bottom, color-mix(in srgb, var(--profile-overlay) 50%, transparent) 0%, color-mix(in srgb, var(--profile-overlay) 80%, transparent) 50%, color-mix(in srgb, var(--profile-overlay) 95%, transparent) 100%); }
-.page-background.has-banner .page-background-overlay {
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--profile-overlay) 50%, transparent), color-mix(in srgb, var(--profile-overlay) 48%, transparent) 50%, color-mix(in srgb, var(--profile-overlay) 58%, transparent));
+.profile-background {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to bottom,
+    color-mix(in srgb, var(--profile-overlay) 90%, transparent) 210px,
+    color-mix(in srgb, var(--profile-overlay) 48%, transparent) 60%),
+    var(--profile-banner) center / cover;
 }
 .banner-edit-inline { margin-bottom: 12px; display: flex; justify-content: flex-end; }
 .profile-header { display: flex; align-items: flex-start; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--border); margin-bottom: 6px; flex-wrap: wrap; }
@@ -532,7 +471,7 @@ watch(targetUser, (_, __, onCleanup) => {
 .donation-section { margin-bottom: 28px; }
 .donation-card { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
 .donation-card p, .donation-empty { color: var(--text-dim); font-size: 0.88rem; margin: 0; }
-.donation-modal { max-width: 520px; text-align: center; }
+.donation-modal { --dialog-width: 520px; text-align: center; }
 .donation-modal img { display: block; max-width: min(100%, 420px); max-height: 65vh; margin: 0 auto; object-fit: contain; background: #fff; border-radius: 6px; }
 .donation-modal p { color: var(--text-dim); margin: 14px 0 0; font-size: .86rem; }
 .section-title { font-size: 1rem; font-weight: 700; color: var(--text-strong); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
@@ -543,18 +482,6 @@ watch(targetUser, (_, __, onCleanup) => {
 .manage-toolbar { background: var(--surface-inset); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
 .bio-editor-hint { font-size: 0.78rem; color: var(--text-dim); margin-top: 6px; }
 .bio-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
-.btn-sm { padding: 3px 9px; font-size: 0.78rem; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); color: var(--text-dim); cursor: pointer; font-family: inherit; transition: all .15s; text-decoration: none; display: inline-block; }
-.btn-sm:hover { background: var(--surface-hover); color: var(--text); text-decoration: none; }
-.btn-follow-dev { padding: 8px 16px; border: 1px solid #6c5ce7; background: #1e1845; color: #a29bfe; cursor: pointer; border-radius: 4px; font-size: 0.9rem; transition: all .2s; }
-.btn-follow-dev:hover { background: #2d1f6e; transform: translateY(-1px); }
-.btn-follow-dev.following { border-color: #a29bfe; color: #fff; background: #6c5ce7; }
-.modal-backdrop { display: none; position: fixed; inset: 0; background: var(--overlay); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
-.modal-backdrop.show { display: flex; }
-.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 24px 28px; max-width: 860px; width: 100%; box-shadow: 0 12px 40px var(--shadow-color); }
-.modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
-.modal-header h3 { margin: 0; font-size: 1.05rem; color: var(--text-strong); }
-.modal-close { background: none; border: none; font-size: 22px; cursor: pointer; color: var(--text-dim); line-height: 1; transition: color .15s; }
-.modal-close:hover { color: var(--text-strong); }
-.not-found { text-align: center; padding: 80px 20px; color: var(--text-dim); }
-.not-found h2 { color: var(--text-strong); margin-bottom: 12px; }
+.btn-follow-dev:not(.btn-primary) { color: var(--accent); border-color: var(--accent); background: var(--accent-tint); }
+.btn-follow-dev:not(.btn-primary):hover { background: var(--surface-hover); }
 </style>

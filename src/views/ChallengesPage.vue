@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { mdToHtml } from '../utils/markdown'
 import { t } from '../i18n'
+import SiteDialog from '../components/SiteDialog.vue'
 
 const auth = useAuthStore()
 const PAGE_SIZE = 12
@@ -325,41 +326,36 @@ onMounted(fetchPage)
     </div>
   </main>
 
-  <div class="modal-backdrop" :class="{ show: showCommentsModal }" @click.self="showCommentsModal = false">
-    <div class="modal">
-      <div class="modal-header">
-        <h3 id="commentsTitle">{{ t('challenge.comments.title', { title: commentChallengeTitle }) }}</h3>
-        <button class="modal-close" @click="showCommentsModal = false">×</button>
-      </div>
-      <div class="comments-scroll" id="commentsList">
-        <div v-if="loadingComments" style="text-align:center;color:var(--text-dim);padding:16px 0;">{{ t('common.loading') }}</div>
-        <div v-else-if="comments.length === 0" style="text-align:center;color:var(--text-dim);padding:16px 0;">{{ t('challenge.comments.empty') }}</div>
-        <template v-else>
-          <div v-for="c in comments" :key="c.id || c.created_at" class="comment">
-            <div class="comment-head">
-              <span>{{ c.username }}</span>
-              <span>{{ fmtDate(c.created_at) }}</span>
-            </div>
-            <div class="comment-body" v-html="mdToHtml(c.content)"></div>
+  <SiteDialog :open="showCommentsModal" :title="t('challenge.comments.title', { title: commentChallengeTitle })"
+    size="wide" @close="showCommentsModal = false">
+    <div class="comments-scroll" id="commentsList">
+      <div v-if="loadingComments" style="text-align:center;color:var(--text-dim);padding:16px 0;">{{ t('common.loading') }}</div>
+      <div v-else-if="comments.length === 0" style="text-align:center;color:var(--text-dim);padding:16px 0;">{{ t('challenge.comments.empty') }}</div>
+      <template v-else>
+        <div v-for="c in comments" :key="c.id || c.created_at" class="comment">
+          <div class="comment-head">
+            <span>{{ c.username }}</span>
+            <span>{{ fmtDate(c.created_at) }}</span>
           </div>
-        </template>
-      </div>
-      <div class="comment-form">
-        <template v-if="!auth.isLoggedIn">
-          <p style="text-align:center;color:var(--text-dim);font-size:0.84rem;margin:4px 0;">
-            <a href="javascript:void(0)" @click="showCommentsModal = false; auth.loginOpen = true" style="color:var(--accent2);">{{ t('challenge.comment_login.before') }}</a>{{ t('challenge.comment_login.after') }}
-          </p>
-        </template>
-        <template v-else>
-          <textarea v-model="commentContent" :placeholder="t('challenge.comment_placeholder')"></textarea>
-          <div class="comment-form-actions">
-            <span style="font-size:0.8rem;flex:1;" :style="{ color: commentStatusColor || 'var(--text-dim)' }">{{ commentStatus }}</span>
-            <button class="btn btn-primary" @click="postComment">{{ t('challenge.comment.publish') }}</button>
-          </div>
-        </template>
-      </div>
+          <div class="comment-body" v-html="mdToHtml(c.content)"></div>
+        </div>
+      </template>
     </div>
-  </div>
+    <div class="comment-form">
+      <template v-if="!auth.isLoggedIn">
+        <p style="text-align:center;color:var(--text-dim);font-size:0.84rem;margin:4px 0;">
+          <a href="javascript:void(0)" @click="showCommentsModal = false; auth.loginOpen = true" style="color:var(--accent2);">{{ t('challenge.comment_login.before') }}</a>{{ t('challenge.comment_login.after') }}
+        </p>
+      </template>
+      <template v-else>
+        <textarea v-model="commentContent" :placeholder="t('challenge.comment_placeholder')"></textarea>
+        <div class="comment-form-actions">
+          <span style="font-size:0.8rem;flex:1;" :style="{ color: commentStatusColor || 'var(--text-dim)' }">{{ commentStatus }}</span>
+          <button class="btn btn-primary" @click="postComment">{{ t('challenge.comment.publish') }}</button>
+        </div>
+      </template>
+    </div>
+  </SiteDialog>
 
 </template>
 
@@ -528,42 +524,6 @@ onMounted(fetchPage)
   margin-top: 14px;
   flex-wrap: wrap;
 }
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  background: var(--overlay);
-  display: none;
-  align-items: center;
-  justify-content: center;
-  padding: 18px;
-  z-index: 1000;
-}
-.modal-backdrop.show {
-  display: flex;
-}
-.modal {
-  width: min(760px, 96vw);
-  max-height: 90vh;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  overflow: auto;
-  padding: 14px;
-  padding-inline-end: max(14px, var(--scrollbar-overlay-inset));
-}
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-.modal-close {
-  background: transparent;
-  border: none;
-  color: var(--text-dim);
-  font-size: 1.2rem;
-  cursor: pointer;
-}
 .comments-scroll {
   max-height: 52vh;
   overflow: auto;
@@ -615,17 +575,7 @@ onMounted(fetchPage)
   gap: 8px;
   margin-top: 8px;
 }
-.modal-btns {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 10px;
-}
-.modal-err {
-  margin-top: 8px;
-  color: var(--danger);
-  font-size: 0.84rem;
-}
+
 @media (max-width: 720px) {
   .challenge-grid {
     grid-template-columns: 1fr;

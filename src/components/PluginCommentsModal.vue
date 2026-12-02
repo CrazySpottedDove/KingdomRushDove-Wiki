@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { escHtml, mdToHtml } from '../utils/markdown'
 import { t } from '../i18n'
+import SiteDialog from './SiteDialog.vue'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -11,6 +12,7 @@ const props = withDefaults(defineProps<{
   pluginAuthor?: string
   kind?: 'plugin' | 'pack'
   inline?: boolean
+  commentAnchor?: string
 }>(), {
   pluginName: '',
   pluginAuthor: '',
@@ -29,6 +31,8 @@ const loading = ref(false)
 const listHtml = ref('')
 const formHtml = ref('')
 const comments = ref<any[]>([])
+const commentList = ref<HTMLElement>()
+const missingComment = ref(false)
 let request: AbortController | undefined
 
 // 插件评论走 /plugins，整合包评论走 /packs（图片上传/访问仍是通用 /plugins/comments/*）
@@ -84,7 +88,7 @@ function renderCommentItemHtml(c: any, isReply: boolean, pluginAuthor: string): 
       </div>
     </div>`
     : ''
-  return `<div class="comment${isReply ? ' comment-reply' : ''}" id="comment-${c.id}">
+  return `<div class="comment${isReply ? ' comment-reply' : ''}" id="comment-${c.id}" tabindex="-1">
     <div class="comment-header">
       <span class="${tagCls}">${tagLabel}</span>${resolvedBadge}
       <span class="comment-author">${escHtml(c.username)}</span>
@@ -170,6 +174,22 @@ async function load() {
 watch(() => [props.modelValue, props.entry] as const, ([show, entry], previous) => {
   if (show && (!props.inline || !formHtml.value || entry !== previous?.[1])) load()
 }, { immediate: true })
+
+watch([() => props.modelValue, () => props.commentAnchor, loading, listHtml], ([open, anchor, busy], [wasOpen, oldAnchor, wasBusy]) => {
+  const list = commentList.value
+  missingComment.value = false
+  if (!list) return
+  list.querySelector('.comment-highlight')?.classList.remove('comment-highlight')
+  if (!open || !anchor || busy) return
+
+  const comment = list.querySelector<HTMLElement>('.comment#' + CSS.escape(anchor))
+  missingComment.value = !comment && !!formHtml.value
+  comment?.classList.add('comment-highlight')
+  if (open === wasOpen && anchor === oldAnchor && busy === wasBusy && document.activeElement !== document.body) return
+  const target = comment ?? list
+  target.focus({ preventScroll: true })
+  target.scrollIntoView({ block: 'start' })
+}, { flush: 'post' })
 
 watch(() => auth.userAuth?.token, () => {
   if (props.inline && formHtml.value) renderPanel()
@@ -358,19 +378,17 @@ defineExpose({ reload: load })
 </script>
 
 <template>
-  <Teleport to="body" :disabled="inline">
-    <div v-if="inline || modelValue" v-show="modelValue" :class="inline ? 'inline-comments' : 'modal-backdrop show'"
-      @click.self="!inline && close()">
-      <div :class="inline ? 'inline-comments-content' : 'modal wide'">
-        <div v-if="!inline" class="modal-header">
-          <h3>{{ t('comments.title', { name: pluginName || entry }) }}</h3>
-          <button class="modal-close" @click="close">×</button>
-        </div>
-        <div class="comments-scroll" tabindex="0" :aria-busy="loading" :aria-label="t('common.comments')" v-html="listHtml"></div>
-        <div id="commentFormArea" style="margin-top:12px" v-html="formHtml"></div>
-      </div>
+  <component :is="inline ? 'div' : SiteDialog"
+    v-bind="inline
+      ? { class: 'inline-comments', hidden: !modelValue }
+      : { open: modelValue, size: 'wide', title: t('comments.title', { name: pluginName || entry }) }"
+    @close="close">
+    <div :class="{ 'inline-comments-content': inline }">
+      <p v-if="missingComment" class="comment-unavailable" role="status">{{ t('comments.unavailable') }}</p>
+      <div ref="commentList" class="comments-scroll" tabindex="0" :aria-busy="loading" :aria-label="t('common.comments')" v-html="listHtml"></div>
+      <div id="commentFormArea" style="margin-top:12px" v-html="formHtml"></div>
     </div>
-  </Teleport>
+  </component>
 </template>
 
 <style>
@@ -384,50 +402,6 @@ defineExpose({ reload: load })
 }
 .inline-comments .comments-scroll { flex: 1 0 5rem; max-height: none; overscroll-behavior: contain; }
 .inline-comments #commentFormArea { flex: none; }
-.modal-backdrop {
-  display: flex;
-  position: fixed;
-  inset: 0;
-  background: var(--overlay);
-  z-index: 100;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-}
-.modal {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 24px 28px;
-  max-width: 720px;
-  width: 100%;
-  box-shadow: 0 12px 40px var(--shadow-color);
-  position: relative;
-}
-.modal-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 14px;
-}
-.modal-header h3 {
-  margin: 0;
-  font-size: 1.05rem;
-  color: var(--text-strong);
-}
-.modal-close {
-  background: none;
-  border: none;
-  font-size: 22px;
-  cursor: pointer;
-  color: var(--text-dim);
-  line-height: 1;
-  transition: color 0.15s;
-  flex-shrink: 0;
-}
-.modal-close:hover {
-  color: var(--text-strong);
-}
 /* ── Comments ──────────────────────────────────── */
 .comments-scroll {
   max-height: 55vh;
@@ -435,6 +409,9 @@ defineExpose({ reload: load })
   padding: 0 2px;
   padding-inline-end: max(2px, var(--scrollbar-overlay-inset));
 }
+.inline-comments .comments-scroll, .inline-comments .comment { scroll-margin-block-start: 4.5rem; }
+.comment-highlight { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.comment-unavailable { margin: 0 0 8px; color: var(--text-dim); }
 .comment {
   padding: 10px 0;
   border-bottom: 1px solid var(--border);

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useMessagesStore } from '../stores/messages'
@@ -8,19 +8,21 @@ import { t } from '../i18n'
 const auth = useAuthStore()
 const inbox = useMessagesStore()
 const route = useRoute()
+const viewingMessages = computed(() => route.name === 'messages' ||
+  (route.name === 'developer' && route.query.section === 'messages' && route.params.username === auth.userAuth?.username))
 const announcement = ref('')
 let dismissTimer: ReturnType<typeof setTimeout> | undefined
 let interval: ReturnType<typeof setInterval> | undefined
 
 watch(() => inbox.unread, (count, previous) => {
-  if (count > previous && route.name !== 'messages') {
+  if (count > previous && !viewingMessages.value) {
     announcement.value = t('store.notif.new', { count: count - previous })
     clearTimeout(dismissTimer)
     dismissTimer = setTimeout(() => { announcement.value = '' }, 7000)
   }
 })
-watch([() => route.name, () => auth.userAuth?.token], () => {
-  if (route.name === 'messages' || !auth.isLoggedIn) announcement.value = ''
+watch([viewingMessages, () => auth.userAuth?.token], () => {
+  if (viewingMessages.value || !auth.isLoggedIn) announcement.value = ''
 })
 onMounted(() => {
   interval = setInterval(inbox.refresh, 30000)

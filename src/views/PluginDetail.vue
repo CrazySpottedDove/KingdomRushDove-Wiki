@@ -20,7 +20,9 @@ const openCommentsOnArrival = computed(() => route.query.comments === '1' || !!c
 const fromMessages = computed(() => route.query.via === 'messages')
 const fromAuthor = computed(() => typeof route.query.from === 'string' ? route.query.from : undefined)
 const backTo = computed(() => {
-  if (fromMessages.value) return { name: 'messages' }
+  if (fromMessages.value) return fromAuthor.value
+    ? { name: 'developer', params: { username: fromAuthor.value }, query: { section: 'messages' } }
+    : { name: 'messages' }
   const { from, comments, via, ...query } = route.query
   return fromAuthor.value
     ? { name: 'developer', params: { username: fromAuthor.value }, query }

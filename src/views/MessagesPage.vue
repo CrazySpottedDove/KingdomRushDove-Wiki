@@ -1,26 +1,19 @@
 <script setup lang="ts">
-import { onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import type { RouteLocationRaw } from 'vue-router'
-import { useMessagesStore } from '../stores/messages'
+import { useMessagesStore, type Notification } from '../stores/messages'
 import { useAuthStore } from '../stores/auth'
 import { t, type MessageKey } from '../i18n'
 import { pluginCommentHash } from '../utils/plugins'
 
-interface Notification {
-  id: number
-  title: string
-  content: string
-  created_at: string
-  is_read: boolean
-  notification_type: string
-  related_entry: string | null
-  related_comment_id: number | null
-}
+const props = defineProps<{ embedded?: boolean }>()
+const auth = useAuthStore()
+const inbox = useMessagesStore()
 
 function shortcut(item: Notification): { to: RouteLocationRaw; label: MessageKey } | undefined {
   if (!item.related_entry) return
   const params = { entry: item.related_entry }
-  const query = { via: 'messages' }
+  const query = { via: 'messages', from: props.embedded ? auth.userAuth?.username : undefined }
   switch (item.notification_type) {
     case 'reply':
     case 'plugin_comment':
@@ -37,17 +30,14 @@ function shortcut(item: Notification): { to: RouteLocationRaw; label: MessageKey
   }
 }
 
-const auth = useAuthStore()
-const inbox = useMessagesStore()
 const view = ref<'list' | 'settings'>('list')
-const items = ref<(Notification & { shortcut: ReturnType<typeof shortcut> })[]>([])
+const items = computed(() => inbox.items?.map(item => ({ ...item, shortcut: shortcut(item) })) ?? [])
 const busy = ref(false)
 const error = ref<MessageKey | ''>('')
 const message = ref<MessageKey | ''>('')
 const draft = ref<boolean | null>(null)
 const original = ref<boolean | null>(null)
 let panelRequest: AbortController | undefined
-let listedCount: number | undefined
 
 async function request(path: string, options: RequestInit = {}) {
   const headers = { ...auth.bearerHeaders(), ...options.headers }
@@ -75,30 +65,19 @@ async function run(action: (signal: AbortSignal) => Promise<void>, failure: Mess
   }
 }
 
-async function loadItems(signal: AbortSignal) {
-  const count = inbox.unread
-  const response = await request('/notifications', { signal })
-  const data: Notification[] = await response.json()
-  if (!signal.aborted) {
-    items.value = data.map(item => ({ ...item, shortcut: shortcut(item) }))
-    listedCount = count
-  }
-}
-
-function openList() {
+function openList(force = false) {
   view.value = 'list'
-  return run(loadItems, 'store.notif.list_failed')
+  return run(() => inbox.loadList(force), 'store.notif.list_failed')
 }
 
 function markAll() {
   return run(async signal => {
     await request('/notifications/read_all', { method: 'PUT', signal })
     if (signal.aborted) return
-    inbox.resetUnread()
-    items.value = items.value.map(item => ({ ...item, is_read: true }))
+    inbox.markListRead()
     void inbox.refresh()
     try {
-      await loadItems(signal)
+      await inbox.loadList()
     } catch {
       if (!signal.aborted) error.value = 'store.notif.list_failed'
     }
@@ -133,24 +112,22 @@ function saveSettings() {
 watch(() => auth.userAuth?.token, token => {
   panelRequest?.abort()
   panelRequest = undefined
-  items.value = []
-  listedCount = undefined
   busy.value = false
   if (token) void openList()
 }, { immediate: true })
 
-watch([() => inbox.unread, busy], () => {
-  if (auth.isLoggedIn && view.value === 'list' && !busy.value && !error.value && listedCount !== inbox.unread) {
-    void openList()
+watch(() => inbox.unread, () => {
+  if (auth.isLoggedIn && view.value === 'list' && !busy.value && !error.value && inbox.items) {
+    void openList(true)
   }
 })
 onUnmounted(() => panelRequest?.abort())
 </script>
 
 <template>
-  <main class="page-wrap messages-page">
+  <component :is="embedded ? 'section' : 'main'" class="messages-page" :class="embedded ? 'messages-embedded' : 'page-wrap'">
     <header class="messages-header">
-      <h1>{{ t(view === 'settings' && auth.isLoggedIn ? 'store.notif.settings' : 'store.notif.title') }}</h1>
+      <component :is="embedded ? 'h2' : 'h1'">{{ t(view === 'settings' && auth.isLoggedIn ? 'store.notif.settings' : 'store.notif.title') }}</component>
       <div v-if="auth.isLoggedIn && view === 'list'" class="actions">
         <button class="btn" :disabled="busy || (!inbox.unread && !items.some(item => !item.is_read))" @click="markAll">{{ t('store.notif.mark_all') }}</button>
         <button class="btn" :disabled="busy" @click="openSettings">{{ t('store.notif.settings') }}</button>
@@ -163,7 +140,7 @@ onUnmounted(() => panelRequest?.abort())
       <button type="button" class="btn btn-primary" @click="auth.loginOpen = true">{{ t('store.user.login') }}</button>
     </p>
     <template v-else-if="view === 'list'">
-      <p v-if="busy" role="status">{{ t('common.loading') }}</p>
+      <p v-if="busy && !inbox.items" role="status">{{ t('common.loading') }}</p>
       <p v-else-if="error" role="alert" class="error">{{ t(error) }} <button class="btn" @click="openList()">{{ t('common.retry') }}</button></p>
       <p v-else-if="!items.length">{{ t('store.notif.empty') }}</p>
       <ul v-if="items.length" class="messages">
@@ -187,7 +164,7 @@ onUnmounted(() => panelRequest?.abort())
         <button type="submit" class="btn btn-primary" :disabled="busy || draft === null || draft === original">{{ t('common.save') }}</button>
       </div>
     </form>
-  </main>
+  </component>
 </template>
 
 <style scoped>
@@ -202,7 +179,10 @@ onUnmounted(() => panelRequest?.abort())
   padding: 0;
   border: 0;
 }
-.messages-header h1 { margin: 0; font-size: 1.5rem; }
+.messages-header :is(h1, h2) { margin: 0; font-size: 1.5rem; }
+.messages-embedded { flex: 1; min-height: 0; overflow: auto; padding: 0 14px 24px; }
+.messages-embedded .messages-header { margin-block-start: 12px; }
+.messages-embedded .messages-header h2 { font-size: 1.1rem; }
 .actions, .messages-sign-in { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .settings-actions { margin-top: 16px; }
 .messages { list-style: none; padding: 0; margin: 0; border-block: 1px solid var(--border); }

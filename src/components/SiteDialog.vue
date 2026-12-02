@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, useId, watchPostEffect } from 'vue'
+import { onBeforeUnmount, ref, useId, watchPostEffect } from 'vue'
 import { t } from '../i18n'
 
 const props = defineProps<{ open: boolean; title: string; size?: 'wide' | 'large' }>()
@@ -13,6 +13,7 @@ watchPostEffect(() => {
   if (props.open && !element.open) element.showModal()
   if (!props.open && element.open) element.close()
 })
+onBeforeUnmount(() => dialog.value?.close())
 </script>
 
 <template>

@@ -155,16 +155,10 @@ onMounted(() => auth.restoreSession())
 
 <template>
   <main class="plugin-detail-page">
-    <RouterLink class="detail-back" :to="backTo">← {{ t(fromAuthor ? 'store.detail.back_author' : 'dev.back_to_store') }}</RouterLink>
-    <p v-if="loading" role="status">{{ t('common.loading') }}</p>
-    <p v-else-if="failed" role="alert">
-      {{ t('common.load_failed') }} <button type="button" class="btn" @click="reload">{{ t('common.retry') }}</button>
-    </p>
-    <p v-else-if="!plugin" role="status">{{ t('store.detail.not_found') }}</p>
-
-    <template v-else>
-      <div class="detail-layout" :class="{ 'show-comments': showComments }">
-        <nav class="detail-navigation" :aria-label="t('dev.plugin_detail')">
+    <div class="detail-layout" :class="{ 'show-comments': showComments }">
+      <nav class="detail-navigation" :aria-label="t('dev.plugin_detail')">
+        <RouterLink class="btn detail-back" :to="backTo">← {{ t(fromAuthor ? 'store.detail.back_author' : 'dev.back_to_store') }}</RouterLink>
+        <template v-if="plugin">
           <button type="button" class="btn" :aria-pressed="!showComments" aria-controls="detail-introduction"
             @click="showIntroduction">
             {{ t('store.detail.introduction') }}
@@ -173,9 +167,16 @@ onMounted(() => auth.restoreSession())
             @click="openComments">
             {{ t('common.comments') }} <span>{{ plugin.comment_count || 0 }}</span>
           </button>
-        </nav>
+        </template>
+      </nav>
 
-        <div class="detail-main">
+      <div class="detail-main">
+        <p v-if="loading" role="status">{{ t('common.loading') }}</p>
+        <p v-else-if="failed" role="alert">
+          {{ t('common.load_failed') }} <button type="button" class="btn" @click="reload">{{ t('common.retry') }}</button>
+        </p>
+        <p v-else-if="!plugin" role="status">{{ t('store.detail.not_found') }}</p>
+        <template v-else>
           <section class="detail-overview" :aria-label="t('dev.plugin_detail')">
             <PluginCover :key="plugin.entry" :plugin="plugin" full />
             <div class="detail-summary">
@@ -246,9 +247,9 @@ onMounted(() => auth.restoreSession())
                 @count-change="(_, count) => { if (plugin) plugin.comment_count = count }" @need-login="showLogin = true" />
             </div>
           </section>
-        </div>
+        </template>
       </div>
-    </template>
+    </div>
 
     <LoginDialog :open="showLogin" @close="showLogin = false" @authenticated="onAuthenticated" />
   </main>
@@ -256,8 +257,7 @@ onMounted(() => auth.restoreSession())
 
 <style scoped>
 .plugin-detail-page { width: min(100%, 1120px); margin: auto; overflow-wrap: anywhere; }
-.detail-navigation { display: none; }
-.detail-back { display: inline-block; margin: 16px 0; }
+.detail-back { text-decoration: none; white-space: normal; }
 .detail-overview { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(16px, 3vw, 34px); border-bottom: 1px solid var(--border); padding-bottom: 20px; }
 .detail-overview :deep(.card-cover) { border: 1px solid var(--border); border-radius: 10px; align-self: start; }
 .detail-overview :deep(.card-cover img) { object-fit: contain; }
@@ -291,6 +291,7 @@ onMounted(() => auth.restoreSession())
     grid-template-columns: clamp(132px, 13vw, 205px) minmax(0, 1fr);
     gap: clamp(16px, 2vw, 36px);
     align-items: start;
+    padding-block-start: 16px;
   }
   .detail-navigation {
     position: sticky;
@@ -329,6 +330,8 @@ onMounted(() => auth.restoreSession())
   .detail-comments-heading > button { display: none; }
 }
 @media (max-width: 760px) {
+  .detail-navigation button { display: none; }
+  .detail-back { display: inline-block; margin: 16px 0; }
   .detail-overview { grid-template-columns: minmax(0, 1fr); }
   .detail-overview :deep(.card-cover) { max-height: 38dvh; }
   .detail-readme.readme-empty { display: none; }

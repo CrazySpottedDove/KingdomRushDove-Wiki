@@ -17,6 +17,7 @@ export const useMessagesStore = defineStore('messages', () => {
   const auth = useAuthStore()
   const unread = ref(0)
   const items = ref<Notification[] | null>(null)
+  const deleting = ref(false)
   let request: AbortController | undefined
   let listRequest: { controller: AbortController; response: Promise<void> } | undefined
   let fetchedAt = 0
@@ -67,28 +68,55 @@ export const useMessagesStore = defineStore('messages', () => {
     }
   }
 
-  function resetUnread() {
+  function setUnread(count: number) {
     request?.abort()
     request = undefined
-    unread.value = 0
+    unread.value = count
+  }
+
+  function invalidateList() {
+    listRequest?.controller.abort()
+    listRequest = undefined
+    fetchedAt = 0
   }
 
   function markListRead() {
-    listRequest?.controller.abort()
-    listRequest = undefined
-    fetchedAt = 0
+    invalidateList()
     if (items.value) items.value = items.value.map(item => ({ ...item, is_read: true }))
-    resetUnread()
+    setUnread(0)
+  }
+
+  async function deleteItems(ids: number[]) {
+    const token = auth.userAuth?.token
+    if (!token || deleting.value) return
+    deleting.value = true
+    try {
+      const response = await fetch('/notifications', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json', ...auth.bearerHeaders() },
+        body: JSON.stringify({ ids }),
+        cache: 'no-store',
+      })
+      if (!response.ok) throw new Error(String(response.status))
+      const { count } = await response.json()
+      if (auth.userAuth?.token !== token) return
+      invalidateList()
+      const removed = new Set(ids)
+      if (items.value) items.value = items.value.filter(item => !removed.has(item.id))
+      setUnread(count)
+      void loadList().catch(() => {})
+    } finally {
+      if (auth.userAuth?.token === token) deleting.value = false
+    }
   }
 
   watch(() => auth.userAuth?.token, () => {
-    listRequest?.controller.abort()
-    listRequest = undefined
+    invalidateList()
     items.value = null
-    fetchedAt = 0
-    resetUnread()
+    deleting.value = false
+    setUnread(0)
     void refresh()
   }, { immediate: true, flush: 'sync' })
 
-  return { unread, items, refresh, loadList, markListRead }
+  return { unread, items, deleting, refresh, loadList, markListRead, deleteItems }
 })

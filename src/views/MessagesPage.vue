@@ -32,6 +32,8 @@ function shortcut(item: Notification): { to: RouteLocationRaw; label: MessageKey
 
 const view = ref<'list' | 'settings'>('list')
 const items = computed(() => inbox.items?.map(item => ({ ...item, shortcut: shortcut(item) })) ?? [])
+const selected = ref(new Set<number>())
+const selectedIds = computed(() => items.value.filter(item => selected.value.has(item.id)).map(item => item.id))
 const busy = ref(false)
 const error = ref<MessageKey | ''>('')
 const message = ref<MessageKey | ''>('')
@@ -84,6 +86,17 @@ function markAll() {
   }, 'store.notif.mark_failed')
 }
 
+function deleteSelected() {
+  const ids = selectedIds.value
+  if (busy.value || inbox.deleting || !ids.length || !confirm(t('store.notif.delete_confirm', { count: ids.length }))) return
+  return run(async signal => {
+    await inbox.deleteItems(ids)
+    if (signal.aborted) return
+    selected.value.clear()
+    message.value = 'store.notif.deleted'
+  }, 'store.notif.delete_failed')
+}
+
 function openSettings() {
   view.value = 'settings'
   draft.value = original.value = null
@@ -113,6 +126,7 @@ watch(() => auth.userAuth?.token, token => {
   panelRequest?.abort()
   panelRequest = undefined
   busy.value = false
+  selected.value.clear()
   if (token) void openList()
 }, { immediate: true })
 
@@ -129,7 +143,10 @@ onUnmounted(() => panelRequest?.abort())
     <header class="messages-header">
       <component :is="embedded ? 'h2' : 'h1'">{{ t(view === 'settings' && auth.isLoggedIn ? 'store.notif.settings' : 'store.notif.title') }}</component>
       <div v-if="auth.isLoggedIn && view === 'list'" class="actions">
-        <button class="btn" :disabled="busy || (!inbox.unread && !items.some(item => !item.is_read))" @click="markAll">{{ t('store.notif.mark_all') }}</button>
+        <button class="btn" :disabled="busy || inbox.deleting || (!inbox.unread && !items.some(item => !item.is_read))" @click="markAll">{{ t('store.notif.mark_all') }}</button>
+        <button v-if="items.length" type="button" class="btn btn-danger" :disabled="busy || inbox.deleting || !selectedIds.length" @click="deleteSelected">
+          {{ selectedIds.length ? t('store.notif.delete_selected_count', { count: selectedIds.length }) : t('store.notif.delete_selected') }}
+        </button>
         <button class="btn" :disabled="busy" @click="openSettings">{{ t('store.notif.settings') }}</button>
       </div>
     </header>
@@ -140,16 +157,26 @@ onUnmounted(() => panelRequest?.abort())
       <button type="button" class="btn btn-primary" @click="auth.loginOpen = true">{{ t('store.user.login') }}</button>
     </p>
     <template v-else-if="view === 'list'">
+      <p v-if="message" role="status">{{ t(message) }}</p>
       <p v-if="busy && !inbox.items" role="status">{{ t('common.loading') }}</p>
-      <p v-else-if="error" role="alert" class="error">{{ t(error) }} <button class="btn" @click="openList()">{{ t('common.retry') }}</button></p>
+      <p v-else-if="error" role="alert" class="error">
+        {{ t(error) }}
+        <button v-if="error !== 'store.notif.delete_failed'" class="btn" @click="openList()">{{ t('common.retry') }}</button>
+      </p>
       <p v-else-if="!items.length">{{ t('store.notif.empty') }}</p>
       <ul v-if="items.length" class="messages">
-        <li v-for="item in items" :key="item.id" :class="{ unread: !item.is_read }">
-          <div><strong>{{ item.title }}</strong><span v-if="!item.is_read" class="unread-label">{{ t('store.notif.unread_item') }}</span></div>
-          <p>{{ item.content }}</p>
-          <div class="message-footer">
-            <small>{{ item.created_at }}</small>
-            <RouterLink v-if="item.shortcut" class="btn" :to="item.shortcut.to">{{ t(item.shortcut.label) }}</RouterLink>
+        <li v-for="item in items" :key="item.id" :class="{ unread: !item.is_read, selected: selected.has(item.id) }">
+          <label class="message-select">
+            <input v-model="selected" type="checkbox" :value="item.id" :disabled="busy || inbox.deleting"
+              :aria-label="t('store.notif.select', { title: item.title })" />
+          </label>
+          <div class="message-body">
+            <div><strong>{{ item.title }}</strong><span v-if="!item.is_read" class="unread-label">{{ t('store.notif.unread_item') }}</span></div>
+            <p>{{ item.content }}</p>
+            <div class="message-footer">
+              <small>{{ item.created_at }}</small>
+              <RouterLink v-if="item.shortcut" class="btn" :to="item.shortcut.to">{{ t(item.shortcut.label) }}</RouterLink>
+            </div>
           </div>
         </li>
       </ul>
@@ -187,12 +214,18 @@ onUnmounted(() => panelRequest?.abort())
 .settings-actions { margin-top: 16px; }
 .messages { list-style: none; padding: 0; margin: 0; border-block: 1px solid var(--border); }
 .messages li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
   border-inline-start: 3px solid transparent;
   padding: 12px 16px;
   overflow-wrap: anywhere;
 }
 .messages li + li { border-top: 1px solid var(--border); }
 .messages li.unread { border-inline-start-color: var(--accent); background: var(--surface); }
+.messages li.selected { background: var(--accent-tint); }
+.message-select { display: grid; place-items: start center; align-self: start; min-width: 28px; min-height: 28px; padding-block-start: 4px; cursor: pointer; }
+.message-select input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 .messages p { margin: 4px 0; white-space: pre-wrap; }
 .messages small { color: var(--text-dim); }
 .message-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }

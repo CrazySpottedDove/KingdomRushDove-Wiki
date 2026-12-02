@@ -94,10 +94,13 @@ onMounted(async () => {
         <div class="account-tools">
           <MessageNavLink />
           <RouterLink v-if="auth.userAuth" class="account-link"
-            :to="{ name: 'developer', params: { username: auth.userAuth.username } }" :title="t('store.my_profile')">
-            <img :src="'/api/users/' + encodeURIComponent(auth.userAuth.username) + '/avatar'" alt=""
-              @error="($event.target as HTMLImageElement).hidden = true" />
-            <span>{{ auth.userAuth.username }}</span>
+            :to="{ name: 'developer', params: { username: auth.userAuth.username } }"
+            :title="t('store.my_profile')" :aria-label="t('store.my_profile')">
+            <span class="account-avatar">
+              <span aria-hidden="true">👤</span>
+              <img :key="auth.userAuth.username" :src="'/api/users/' + encodeURIComponent(auth.userAuth.username) + '/avatar'" alt=""
+                @error="($event.target as HTMLImageElement).hidden = true" />
+            </span>
           </RouterLink>
           <button v-else-if="!auth.restoring" type="button" class="btn" @click="auth.loginOpen = true">{{ t('store.user.login') }}</button>
         </div>
@@ -109,17 +112,9 @@ onMounted(async () => {
 <style scoped>
 .account-tools { display: flex; align-items: center; gap: 8px; min-width: 0; margin-inline-start: auto; }
 .account-tools > :not(.account-link) { flex-shrink: 0; }
-.account-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.account-link {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  min-height: 40px;
-  font-size: .88rem;
-  color: var(--text-strong);
-}
-.account-link img { flex-shrink: 0; width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+.account-link { display: grid; place-items: center; width: 40px; min-height: 40px; flex-shrink: 0; }
+.account-avatar { position: relative; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; background: var(--bg); }
+.account-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--bg); }
 .site-header {
   position: sticky;
   top: 0;
@@ -191,7 +186,7 @@ onMounted(async () => {
 @media (max-width: 420px) {
   .site-nav-inner { gap: 4px; }
   .site-nav-brand { padding-right: 0; }
-  .account-tools, .account-link { gap: 4px; }
+  .account-tools { gap: 4px; }
   .nav-preferences select, .menu-button { padding-inline: 4px; font-size: .8rem; }
 }
 </style>

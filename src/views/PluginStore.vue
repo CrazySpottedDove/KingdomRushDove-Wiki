@@ -27,6 +27,8 @@ const _coverHasFile = ref(false)
 const uploadStatusText = ref('')
 const uploadStatusColor = ref('')
 
+const manageMode = ref(false)
+const adminManaging = computed(() => auth.isAdmin && manageMode.value)
 const selectedPluginEntries = ref<Set<string>>(new Set())
 const batchDeprecateReason = ref('')
 const batchDeprecateStatus = ref('')
@@ -70,8 +72,22 @@ watch(() => auth.isLoggedIn, loggedIn => {
 })
 
 // ── Admin batch deprecation ──
+function toggleAdminManagement() {
+  manageMode.value = !adminManaging.value
+  showUpload.value = false
+}
+
+watch(adminManaging, active => {
+  if (!active) {
+    manageMode.value = false
+    clearPluginSelection()
+    batchDeprecateReason.value = ''
+    showDeleteModal.value = false
+  }
+})
+
 function selectAllCurrentPage() {
-  selectedPluginEntries.value = new Set(currentItems.value.map((p: any) => p.entry))
+  selectedPluginEntries.value = new Set(currentItems.value.map((p) => p.entry))
 }
 
 function clearPluginSelection() {
@@ -80,8 +96,8 @@ function clearPluginSelection() {
 }
 
 async function batchSetDeprecation(deprecated: boolean) {
-  if (!auth.isAdmin) return
-  const selected = currentItems.value.filter((p: any) => selectedPluginEntries.value.has(p.entry))
+  if (!adminManaging.value || batchDeprecateBusy.value) return
+  const selected = currentItems.value.filter((p) => selectedPluginEntries.value.has(p.entry))
   if (!selected.length) {
     batchDeprecateStatus.value = t('store.admin.batch_none')
     return
@@ -101,7 +117,7 @@ async function batchSetDeprecation(deprecated: boolean) {
         ...auth.bearerHeaders(),
       },
       body: JSON.stringify({
-        items: selected.map((p: any) => ({
+        items: selected.map((p) => ({
           entry: p.entry,
           branch: p.branch === 'dev' ? 'dev' : 'master',
         })),
@@ -1054,10 +1070,16 @@ watch(
         </button>
       </div>
       <div class="top-bar-actions">
-        <button v-if="storeView === 'plugins'" type="button" class="btn" aria-controls="plugin-upload" :aria-expanded="uploadVisible" @click="toggleUpload">
+        <button v-if="auth.isAdmin" type="button" class="btn admin-entry" :aria-pressed="adminManaging" @click="toggleAdminManagement">
+          {{ t(adminManaging ? 'dev.exit_manage' : 'store.admin.manage') }}
+        </button>
+        <button v-if="adminManaging && storeView === 'plugins'" type="button" class="btn" @click="openDevPlugins">
+          {{ t('store.dev_manage.button') }}
+        </button>
+        <button v-else-if="storeView === 'plugins'" type="button" class="btn" aria-controls="plugin-upload" :aria-expanded="uploadVisible" @click="toggleUpload">
           {{ t('store.upload.title') }}
         </button>
-        <button v-else type="button" class="btn" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
+        <button v-else-if="!adminManaging" type="button" class="btn" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
       </div>
     </div>
 
@@ -1111,10 +1133,10 @@ watch(
       </template>
       <PluginCard v-for="pack in packItems" :key="pack.entry" :item="pack" kind="pack"
         :revision="packCoverRevisions.get(pack.entry)" @open="packShowDetail(pack.entry)">
-        <template v-if="canModifyPack(pack)" #management>
+        <template v-if="isMyPack(pack) || adminManaging" #management>
           <button v-if="isMyPack(pack)" type="button" class="btn-sm btn-pack-cover-sm"
             @click="packUploadCover(pack.entry)">{{ t('store.btn.cover') }}</button>
-          <button type="button" class="btn-sm btn-danger-sm"
+          <button v-if="adminManaging || !auth.isAdmin" type="button" class="btn-sm btn-danger-sm"
             :aria-label="t('common.delete') + ' ' + pack.name" @click="packDeleteEntry(pack.entry, pack.name)">{{ t('common.delete') }}</button>
         </template>
         <template #metadata>
@@ -1186,7 +1208,7 @@ watch(
         "
       >
         <button class="btn btn-primary" @click="uploadPlugin()">{{ t('store.upload.submit') }}</button>
-        <button class="btn" @click="openDevPlugins()">{{ t('store.dev_manage.button') }}</button>
+        <button v-if="!auth.isAdmin" class="btn" @click="openDevPlugins()">{{ t('store.dev_manage.button') }}</button>
         <span
           id="uploadStatus"
           :style="{ color: uploadStatusColor }"
@@ -1196,7 +1218,7 @@ watch(
     </section>
 
     <PluginCatalog v-show="storeView === 'plugins'" ref="catalog" v-model:selected="selectedPluginEntries"
-      :selectable="auth.isAdmin" @need-login="auth.loginOpen = true" @delete="openDelete($event.entry)">
+      :selectable="adminManaging" @need-login="auth.loginOpen = true" @delete="openDelete($event.entry)">
       <template #tools>
         <router-link class="rank-link" to="/plugins/rank">{{ t('rank.store_link') }} <span aria-hidden="true">↗</span></router-link>
       </template>
@@ -1207,8 +1229,8 @@ watch(
         <p class="upload-hint" v-html="t('store.help.recommend')"></p>
       </details>
       </template>
-      <template v-if="auth.isAdmin" #manage>
-            <div class="admin-batch-bar" v-if="auth.isAdmin">
+      <template v-if="adminManaging" #manage>
+        <div class="admin-batch-bar">
           <div class="admin-batch-info">
             ⛔ {{ t('store.admin.batch_title') }}
             <strong>{{ t('store.admin.batch_selected', { count: selectedPluginEntries.size }) }}</strong>
@@ -1222,6 +1244,7 @@ watch(
               v-model="batchDeprecateReason"
               maxlength="500"
               :placeholder="t('store.admin.deprecate_reason')"
+              :aria-label="t('store.admin.deprecate_reason')"
             />
             <button
               class="btn-sm btn-danger-sm"
@@ -1301,7 +1324,7 @@ watch(
       @close="showPackDetailModal = false">
       <PluginCover v-if="packDetailCover" class="pack-detail-cover" :plugin="packDetailCover" kind="pack" full hide-on-error />
       <div class="readme-plugin-info pack-detail-info" v-html="packDetailInfoHtml"></div>
-      <div v-if="packDetailCanModify && !packDetailLoading" class="pack-detail-actions">
+      <div v-if="!packDetailLoading && (packDetailIsMine || (adminManaging && packDetailCanModify))" class="pack-detail-actions">
         <button
           v-if="packDetailIsMine"
           class="btn-sm btn-pack-edit-sm"
@@ -1309,6 +1332,7 @@ watch(
         >{{ t('pack.edit') }}</button>
         <span style="flex:1"></span>
         <button
+          v-if="adminManaging || !auth.isAdmin"
           class="btn-sm btn-danger-sm"
           @click="packDeleteEntry(packDetailEntry, packDetailTitle)"
         >{{ t('pack.delete') }}</button>
@@ -1463,6 +1487,7 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 .plugin-store > .upload-box { overflow: auto; overscroll-behavior: contain; }
 .plugin-store > .upload-box { max-height: 35dvh; flex: 0 1 auto; }
 .plugin-store .top-bar-actions { flex-wrap: wrap; }
+.plugin-store .admin-entry:not([aria-pressed="true"]) { background: transparent; color: var(--text-dim); }
 :where(.plugin-store) .top-bar {
   display: flex;
   align-items: center;
@@ -1866,34 +1891,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   }
 }
 /* ── Packs ───────────────────────────────────────── */
-:where(.plugin-store) .view-switch {
-  display: inline-flex;
-  gap: 4px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 3px;
-  flex-shrink: 0;
-}
-:where(.plugin-store) .view-switch-btn {
-  border: none;
-  background: none;
-  color: var(--text-dim);
-  font-size: 0.85rem;
-  padding: 5px 14px;
-  border-radius: 15px;
-  cursor: pointer;
-  font-family: inherit;
-  transition: all 0.15s;
-}
-:where(.plugin-store) .view-switch-btn:hover {
-  color: var(--text);
-}
-:where(.plugin-store) .view-switch-btn.active {
-  background: var(--accent);
-  color: var(--on-accent);
-  font-weight: 700;
-}
 :where(.plugin-store) .packs-notice {
   display: flex;
   align-items: center;

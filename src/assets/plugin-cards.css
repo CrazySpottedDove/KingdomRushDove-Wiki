@@ -122,12 +122,25 @@
   flex-direction: column;
   gap: 4px;
 }
-:where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-meta-row {
+.card-summary { display: grid; gap: 5px; justify-items: start; }
+.card-summary-row {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 8px;
+  min-width: 0;
 }
+.card-summary-row:first-child { align-items: baseline; }
+.card-heading { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.card-heading .card-version {
+  flex-shrink: 0;
+  max-width: 36%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-summary-row > :is(.card-package-size, .card-date) { flex: none; }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-category {
   font-size: 0.78rem;
   padding: 2px 8px;
@@ -181,6 +194,14 @@
 }
 .catalog-grid :is(.card-title, .card-desc) { margin: 0; }
 .catalog-grid .card-title :is(a, button) { color: inherit; }
+.catalog-grid .card-title a {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .catalog-grid .card-title button {
   display: inline-block;
   max-width: 100%;
@@ -196,19 +217,22 @@
 }
 .catalog-grid .card-title button:hover { text-decoration: underline; }
 .catalog-grid :is(.card-cover, .author-avatar-link) img[hidden] { display: none; }
-:where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-author {
-  font-size: 0.8rem;
+.card-meta {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  font-size: .8rem;
+  white-space: nowrap;
 }
-:where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-author a {
-  color: var(--accent2);
-  text-decoration: none;
-}
-:where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-author a:hover {
-  text-decoration: underline;
+.card-meta > .card-version { overflow: hidden; text-overflow: ellipsis; }
+.card-meta .card-category {
+  flex-shrink: 0;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 1px 6px;
+  font-size: .74rem;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .author-avatar-link {
   display: inline-flex;
@@ -333,11 +357,12 @@
   outline-offset: -2px;
   border-radius: 10px;
 }
-.plugin-card-link :is(.card-author a, .card-action) {
+.plugin-card-link :is(.card-author-profile, .card-action) {
   position: relative;
   z-index: 1;
 }
-.card-author-profile { display: inline-flex; align-items: center; gap: 6px; }
+.card-author-profile { display: inline-flex; align-items: center; gap: 6px; min-width: 22px; color: var(--accent2); }
+.card-author-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-activity {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -375,8 +400,53 @@
 .card-action.favorited { color: var(--warn); }
 
 @media (max-width: 480px) {
+  :where(.plugin-store, .plugin-catalog) .card-body { padding-inline: 8px; }
+  .card-summary-row { gap: 6px; }
+  .card-meta { gap: 4px; }
+  .card-meta .card-author-profile { gap: 4px; min-width: 18px; }
+  .card-meta .author-avatar-link { width: 18px; height: 18px; }
+  .card-summary-row .card-date { font-size: .75rem; }
   :where(.plugin-store, .plugin-catalog) .card-footer { padding-inline: 4px; }
   .card-activity:lang(en):not(.pack-card-activity) {
     grid-template-columns: minmax(0, .75fr) minmax(0, 1fr) repeat(2, minmax(0, 1.125fr));
   }
+}
+
+.view-switch {
+  display: inline-flex;
+  gap: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 3px;
+  flex-shrink: 0;
+}
+.view-switch-btn {
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+  padding: 5px 14px;
+  line-height: 1.5;
+  border-radius: 15px;
+  cursor: pointer;
+  font-family: inherit;
+  text-decoration: none;
+}
+.view-switch-btn:hover {
+  color: var(--text);
+}
+.view-switch-btn:is(.active, [aria-current="page"]) {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.view-switch-btn:hover { text-decoration: none; }
+
+.card-package-size {
+  color: var(--text-strong);
+  font-size: .83rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }

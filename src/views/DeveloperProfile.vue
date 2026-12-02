@@ -10,6 +10,7 @@ import { t } from '../i18n'
 
 const route = useRoute()
 const auth = useAuthStore()
+const showPlugins = computed(() => route.query.section === 'plugins')
 
 interface DevData {
   username: string
@@ -19,7 +20,6 @@ interface DevData {
   donation_filename?: string
   bio_md?: string
   level: number
-  level_name: string
   score: number
   plugin_count: number
   total_downloads: number
@@ -71,6 +71,15 @@ async function loadProfile(signal?: AbortSignal) {
   }
 }
 
+const levelIndex = computed(() => Math.max(0, Math.min(LEVEL_THRESHOLDS.length - 1, (devData.value?.level || 1) - 1)))
+const nextThreshold = computed(() => LEVEL_THRESHOLDS[levelIndex.value + 1])
+const levelProgress = computed(() => {
+  const start = LEVEL_THRESHOLDS[levelIndex.value] ?? 0
+  const end = nextThreshold.value
+  if (!end) return 100
+  const score = devData.value?.score || 0
+  return Math.max(0, Math.min(100, (score - start) / (end - start) * 100))
+})
 const isOwnProfile = computed(() => auth.userAuth && auth.userAuth.username === targetUser.value)
 
 const socialLinksEntries = computed<[string, string][]>(() => {
@@ -256,13 +265,14 @@ watch(targetUser, (_, __, onCleanup) => {
   onCleanup(() => request.abort())
   manageMode.value = false
   selectedPlugins.value = new Set()
-  editingBio.value = false
+  cancelBioEdit()
+  showDonation.value = false
   loadProfile(request.signal)
 }, { immediate: true })
 </script>
 
 <template>
-  <main class="page-wrap developer-page">
+  <main class="page-wrap developer-page" :class="{ 'has-profile-banner': bannerUrl }">
     <div v-if="bannerUrl" class="profile-background" aria-hidden="true"
       :style="{ '--profile-banner': `url(${JSON.stringify(bannerUrl)})` }"></div>
     <div v-if="loading" style="text-align:center;padding:60px;color:var(--text-dim)">⏳ {{ t('common.loading') }}</div>
@@ -274,96 +284,87 @@ watch(targetUser, (_, __, onCleanup) => {
     </div>
 
     <div v-else-if="devData" class="profile-content" :key="targetUser">
-      <div class="profile-header">
-        <div class="profile-avatar" id="profileAvatar" :class="{ 'can-edit': isOwnProfile }" @click="isOwnProfile && editProfileImage('avatar')">
-          <template v-if="devData.avatar_filename">
-            <img :src="'/api/users/' + encodeURIComponent(devData.username) + '/avatar'" alt="Avatar" loading="lazy" />
-          </template>
-          <template v-else>
-            <div class="profile-avatar-placeholder">{{ ['🌱','⭐','🔥','💎','👑'][devData.level - 1] || '👤' }}</div>
-          </template>
-          <div v-if="isOwnProfile" class="avatar-edit-overlay">📷 {{ t('dev.change_avatar') }}</div>
-        </div>
-        <div class="profile-info">
-          <div class="profile-display-name" id="profileDisplayName">
-            {{ devData.display_name || devData.username }}
-            <button v-show="isOwnProfile" class="btn edit-profile-btn" id="editProfileBtn">{{ t('common.edit') }}</button>
+      <div class="profile-top">
+        <div class="profile-header">
+          <component :is="isOwnProfile ? 'button' : 'div'" class="profile-avatar"
+            :type="isOwnProfile ? 'button' : undefined" :aria-label="isOwnProfile ? t('dev.change_avatar') : undefined"
+            @click="isOwnProfile && editProfileImage('avatar')">
+            <img v-if="devData.avatar_filename"
+              :src="`/api/users/${encodeURIComponent(devData.username)}/avatar?v=${encodeURIComponent(devData.avatar_filename)}`" alt="" />
+            <span v-else class="profile-avatar-placeholder" aria-hidden="true">{{ ['🌱','⭐','🔥','💎','👑'][levelIndex] }}</span>
+            <span v-if="isOwnProfile" class="avatar-edit-overlay" aria-hidden="true">📷</span>
+          </component>
+          <div class="profile-info">
+            <h1 class="profile-display-name">{{ devData.display_name || devData.username }}</h1>
+            <div v-if="devData.display_name && devData.display_name !== devData.username" class="profile-username">@{{ devData.username }}</div>
           </div>
-          <div class="profile-username" v-if="devData.display_name && devData.display_name !== devData.username">@{{ devData.username }}</div>
-          <div style="display:none">
-            <span id="profileUsername">{{ devData.username }}</span>
-            <span :class="['level-badge', 'level-' + devData.level]">{{ devData.level_name }}</span>
+          <div class="profile-actions">
+            <button v-if="isOwnProfile" type="button" class="btn" @click="auth.clearUserAuth()">{{ t('common.logout') }}</button>
+            <button v-if="auth.userAuth && !isOwnProfile" type="button" class="btn btn-follow-dev"
+              :class="{ 'btn-primary': !auth.myFollowedDevs.has(targetUser) }"
+              @click="toggleFollowDeveloper">
+              {{ auth.myFollowedDevs.has(targetUser!) ? t('dev.following') : t('dev.follow') }}
+            </button>
           </div>
         </div>
-        <div class="profile-actions">
-          <button v-if="isOwnProfile" type="button" class="btn" @click="auth.clearUserAuth()">{{ t('common.logout') }}</button>
-          <button v-if="auth.userAuth && !isOwnProfile" type="button" class="btn btn-follow-dev"
-            :class="{ 'btn-primary': !auth.myFollowedDevs.has(targetUser) }"
-            @click="toggleFollowDeveloper">
-            {{ auth.myFollowedDevs.has(targetUser!) ? t('dev.following') : t('dev.follow') }}
+
+        <div class="profile-navigation">
+          <nav class="view-switch" :aria-label="devData.display_name || devData.username">
+            <RouterLink v-for="section in ['about', 'plugins']" :key="section" custom
+              :to="{ query: { ...route.query, section: section === 'plugins' ? section : undefined } }" v-slot="{ href, navigate }">
+              <a class="view-switch-btn" :href="href" :aria-current="showPlugins === (section === 'plugins') ? 'page' : undefined"
+                @click="navigate">{{ t(section === 'about' ? 'dev.about' : isOwnProfile ? 'dev.my_plugins_title' : 'dev.plugins_title') }}</a>
+            </RouterLink>
+          </nav>
+          <button v-if="isOwnProfile && showPlugins && !manageMode" type="button" class="btn" @click="toggleManageMode">
+            {{ t('dev.manage_plugins') }}
           </button>
         </div>
       </div>
 
-      <details class="profile-more">
-        <summary>{{ t('dev.about') }}</summary>
-        <div class="profile-more-content">
-          <div class="banner-edit-inline" id="bannerEditInline" v-show="isOwnProfile">
-            <button class="btn" @click="editProfileImage('banner')">📷 {{ t('dev.change_banner') }}</button>
+      <section v-if="!showPlugins" class="profile-about" :aria-label="t('dev.about')" tabindex="0">
+        <div class="bio-section">
+          <div class="section-title">
+            <h2>{{ t('dev.about') }}</h2>
+            <button v-if="isOwnProfile" class="btn" type="button" @click="toggleBioEdit">{{ t('common.edit') }}</button>
           </div>
-
-          <div class="profile-stats" id="profileStats">
+          <div v-if="!editingBio" class="bio-content" :class="{ empty: !devData.bio_md || !devData.bio_md.trim() }" v-html="devData.bio_md && devData.bio_md.trim() ? mdToHtml(devData.bio_md) : t('dev.no_bio')"></div>
+          <div v-else class="bio-editor">
+            <textarea v-model="bioText" :placeholder="t('dev.bio_placeholder')" :aria-label="t('dev.about')"></textarea>
+            <p class="bio-editor-hint">{{ t('dev.bio_hint') }}</p>
+            <div class="bio-actions">
+              <span role="status">{{ bioStatus }}</span>
+              <button class="btn" @click="cancelBioEdit">{{ t('common.cancel') }}</button>
+              <button class="btn btn-primary" @click="saveBio">{{ t('common.save') }}</button>
+            </div>
+          </div>
+        </div>
+        <aside class="about-sidebar">
+          <div class="profile-stats">
             <div class="stat-item"><strong>{{ devData.plugin_count || 0 }}</strong>{{ t('dev.stat.plugins') }}</div>
             <div class="stat-item"><strong>{{ devData.total_downloads || 0 }}</strong>{{ t('dev.stat.downloads') }}</div>
             <div class="stat-item"><strong>{{ devData.total_likes || 0 }}</strong>{{ t('dev.stat.likes') }}</div>
-            <div class="stat-item"><strong>{{ devData.score || 0 }}</strong>{{ t('dev.stat.score') }}</div>
-          </div>
-          <div class="social-links" id="socialLinks">
-            <template v-if="socialLinksEntries.length">
-              <a v-for="[key, url] in socialLinksEntries" :key="key" :href="url" class="social-link" target="_blank" rel="noopener">
-                {{ key === 'github' ? '🐙 GitHub' : key === 'twitter' ? '🐦 Twitter' : key === 'website' ? t('dev.link.website') : key === 'email' ? t('dev.link.email') : key }}
-              </a>
-            </template>
           </div>
           <div class="score-section">
             <div class="score-label">
-              <span>{{ t('dev.level_score') }}: <strong style="color:var(--text)">{{ devData.score || 0 }}</strong></span>
-              <span v-if="LEVEL_THRESHOLDS[(devData.level || 1) - 1 + 1]">{{ t('dev.next_level', { name: LEVEL_NAMES[(devData.level || 1) - 1 + 1], score: LEVEL_THRESHOLDS[(devData.level || 1) - 1 + 1] }) }}</span>
-              <span v-else>{{ t('dev.max_level') }}</span>
+              <strong>{{ LEVEL_NAMES[levelIndex] }}</strong>
+              <span>{{ devData.score || 0 }} {{ t('dev.stat.score') }}</span>
             </div>
-            <div class="score-bar">
-              <div class="score-fill" :style="{ width: Math.min(100, devData.level ? Math.round(((devData.score || 0) - (LEVEL_THRESHOLDS[devData.level - 1] || 0)) / ((LEVEL_THRESHOLDS[devData.level] || 0) - (LEVEL_THRESHOLDS[devData.level - 1] || 0)) * 100) : 100) + '%' }"></div>
-            </div>
-            <div class="level-milestones">
-              <span>{{ LEVEL_THRESHOLDS[(devData.level || 1) - 1] || 0 }}</span>
-              <span v-if="LEVEL_THRESHOLDS[(devData.level || 1) - 1 + 1]">{{ LEVEL_THRESHOLDS[(devData.level || 1) - 1 + 1] }}</span>
-            </div>
+            <progress :value="levelProgress" max="100" :aria-label="t('dev.level_score')"></progress>
+            <p>{{ nextThreshold ? t('dev.next_level', { name: LEVEL_NAMES[levelIndex + 1], score: nextThreshold }) : t('dev.max_level') }}</p>
           </div>
-
-          <div class="bio-section">
-            <div class="section-title">
-              📝 {{ t('dev.about') }}
-              <button v-show="isOwnProfile" class="btn" style="padding:3px 10px;font-size:0.8rem" @click="toggleBioEdit">{{ t('common.edit') }}</button>
-            </div>
-            <div v-if="!editingBio" class="bio-content" :class="{ empty: !devData.bio_md || !devData.bio_md.trim() }" v-html="devData.bio_md && devData.bio_md.trim() ? mdToHtml(devData.bio_md) : t('dev.no_bio')"></div>
-            <div v-else class="bio-editor" style="display:block">
-              <textarea id="bioTextarea" v-model="bioText" :placeholder="t('dev.bio_placeholder')" style="width:100%;box-sizing:border-box;min-height:140px;resize:vertical;border:1px solid var(--border);border-radius:6px;color:var(--text);padding:10px 12px;font-family:inherit;font-size:0.88rem;outline:none;line-height:1.65"></textarea>
-              <p class="bio-editor-hint">{{ t('dev.bio_hint') }}</p>
-              <div class="bio-actions">
-                <span id="bioStatus" style="font-size:0.8rem;flex:1">{{ bioStatus }}</span>
-                <button class="btn" @click="cancelBioEdit">{{ t('common.cancel') }}</button>
-                <button class="btn btn-primary" @click="saveBio">{{ t('common.save') }}</button>
-              </div>
-            </div>
+          <div v-if="socialLinksEntries.length" class="social-links">
+            <a v-for="[key, url] in socialLinksEntries" :key="key" :href="url" class="social-link" target="_blank" rel="noopener">
+              {{ key === 'github' ? 'GitHub' : key === 'twitter' ? 'Twitter' : key === 'website' ? t('dev.link.website') : key === 'email' ? t('dev.link.email') : key }}
+            </a>
           </div>
-
           <div v-if="devData.donation_filename || isOwnProfile" class="donation-section">
             <div class="section-title">
-              💖 {{ t('dev.donation_title') }}
-              <button v-if="isOwnProfile" class="btn" style="padding:3px 10px;font-size:0.8rem" @click="uploadDonationCode">
+              <h2>{{ t('dev.donation_title') }}</h2>
+              <button v-if="isOwnProfile" class="btn" type="button" @click="uploadDonationCode">
                 {{ devData.donation_filename ? t('dev.donation_change') : t('dev.donation_upload') }}
               </button>
-              <button v-if="isOwnProfile && devData.donation_filename" class="btn" style="padding:3px 10px;font-size:0.8rem" @click="deleteDonationCode">
+              <button v-if="isOwnProfile && devData.donation_filename" class="btn" type="button" @click="deleteDonationCode">
                 {{ t('common.delete') }}
               </button>
             </div>
@@ -373,17 +374,11 @@ watch(targetUser, (_, __, onCleanup) => {
             </div>
             <div v-else-if="isOwnProfile" class="donation-empty">{{ t('dev.donation_empty') }}</div>
           </div>
+          <button v-if="isOwnProfile" class="btn" type="button" @click="editProfileImage('banner')">{{ t('dev.change_banner') }}</button>
+        </aside>
+      </section>
 
-        </div>
-      </details>
-
-      <div class="profile-plugins-title section-title">
-        🧩 {{ t('dev.plugins_title') }}
-        <button v-if="isOwnProfile" type="button" class="btn" @click="toggleManageMode">
-          {{ manageMode ? t('dev.exit_manage') : t('dev.manage_plugins') }}
-        </button>
-      </div>
-      <PluginCatalog ref="catalog" :author="targetUser" :selectable="manageMode && !!isOwnProfile"
+      <PluginCatalog v-else ref="catalog" class="profile-catalog" :author="targetUser" :selectable="manageMode && !!isOwnProfile"
         v-model:selected="selectedPlugins" :cover-revisions="coverRevisions" @need-login="auth.loginOpen = true">
         <template v-if="manageMode && isOwnProfile" #manage>
           <div id="manageToolbar" class="manage-toolbar">
@@ -414,74 +409,117 @@ watch(targetUser, (_, __, onCleanup) => {
 :global(#app:has(> .developer-page)) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .developer-page { width: 100%; max-width: none; min-width: 0; min-height: 0; isolation: isolate; }
 .profile-content { height: 100%; display: flex; flex-direction: column; }
-.profile-more { margin-bottom: 6px; }
-.profile-more summary { width: fit-content; cursor: pointer; color: var(--accent); }
-.profile-more-content { background: var(--surface); overflow: auto; overscroll-behavior: contain; max-height: 29dvh; padding: 6px 8px; padding-inline-end: max(8px, var(--scrollbar-overlay-inset)); }
-.profile-plugins-title { margin: 4px 0; justify-content: space-between; }
-.profile-plugins-title .btn { padding: 3px 10px; font-size: .82rem; }
-@media (max-width: 760px) {
-  .profile-content .profile-header { gap: 8px; }
-  .profile-content .profile-avatar { width: 38px; height: 38px; }
-  .profile-content .profile-avatar-placeholder { font-size: 1.25rem; }
-  .profile-content .profile-display-name { font-size: 1.1rem; }
-  .profile-content .profile-info { min-width: 100px; }
-  .profile-username { margin-bottom: 0; }
-}
 .profile-background {
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
   background: linear-gradient(to bottom,
-    color-mix(in srgb, var(--profile-overlay) 90%, transparent) 210px,
-    color-mix(in srgb, var(--profile-overlay) 48%, transparent) 60%),
+    color-mix(in srgb, var(--profile-overlay) 75%, transparent),
+    color-mix(in srgb, var(--profile-overlay) 25%, transparent) 65%),
     var(--profile-banner) center / cover;
 }
-.banner-edit-inline { margin-bottom: 12px; display: flex; justify-content: flex-end; }
-.profile-header { display: flex; align-items: flex-start; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--border); margin-bottom: 6px; flex-wrap: wrap; }
-.profile-avatar { width: 80px; height: 80px; border-radius: 50%; background: var(--surface); border: 2px solid var(--border); overflow: hidden; flex-shrink: 0; position: relative; }
-.profile-avatar.can-edit { cursor: pointer; }
-.profile-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.profile-avatar-placeholder { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; }
-.avatar-edit-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .2s; color: #fff; font-size: 0.7rem; border-radius: 50%; }
-.profile-avatar:hover .avatar-edit-overlay { opacity: 1; }
-.profile-info { flex: 1; min-width: 200px; }
-.profile-display-name { overflow-wrap: anywhere; font-size: 1.8rem; font-weight: 700; color: var(--text-strong); margin-bottom: 2px; display: flex; align-items: center; gap: 10px; }
-.profile-username { font-size: 0.85rem; color: var(--text-dim); margin-bottom: 8px; }
-.edit-profile-btn { padding: 2px 8px; font-size: 0.75rem; margin-left: 8px; }
-.social-links { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
-.social-link { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 6px; font-size: 0.8rem; color: var(--text-dim); background: var(--surface); border: 1px solid var(--border); text-decoration: none; transition: all .15s; }
-.social-link:hover { color: var(--accent); border-color: var(--accent); text-decoration: none; }
-.level-badge { font-size: 0.82rem; padding: 3px 10px; border-radius: 12px; font-weight: 600; border: 1px solid; }
-.level-1 { color: #a3e635; border-color: #4d7c0f; background: #1a2e0a; }
-.level-2 { color: #fbbf24; border-color: #92400e; background: #2a1a05; }
-.level-3 { color: #f97316; border-color: #9a3412; background: #2a1005; }
-.level-4 { color: #60a5fa; border-color: #1d4ed8; background: #0a1a3a; }
-.level-5 { color: #e879f9; border-color: #7e22ce; background: #1a0a2a; }
-.profile-stats { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 8px; }
-.stat-item { font-size: 0.85rem; color: var(--text-dim); }
-.stat-item strong { color: var(--text); font-size: 1rem; display: block; }
-.profile-actions { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
-.score-section { margin-bottom: 24px; }
-.score-label { font-size: 0.82rem; color: var(--text-dim); margin-bottom: 6px; display: flex; justify-content: space-between; }
-.score-bar { height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; }
-.score-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--accent) 0%, var(--accent2) 100%); transition: width .6s ease; }
-.level-milestones { display: flex; justify-content: space-between; font-size: 0.72rem; color: var(--text-dim); margin-top: 4px; }
-.bio-section { margin-bottom: 28px; }
-.donation-section { margin-bottom: 28px; }
-.donation-card { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; }
-.donation-card p, .donation-empty { color: var(--text-dim); font-size: 0.88rem; margin: 0; }
+.profile-about, .profile-catalog {
+  margin-block-end: 8px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+}
+.profile-catalog { overflow: clip; }
+.has-profile-banner .profile-about {
+  background: color-mix(in srgb, var(--bg) 52%, transparent);
+}
+.has-profile-banner .profile-catalog {
+  --surface: color-mix(in srgb, var(--surface-solid) 66%, transparent);
+  background: color-mix(in srgb, var(--bg) 24%, transparent);
+}
+.has-profile-banner .profile-catalog :deep(.catalog-sidebar),
+.has-profile-banner .profile-catalog :deep(.catalog-pages) {
+  background: color-mix(in srgb, var(--bg) 62%, transparent);
+}
+.has-profile-banner .profile-catalog :deep(.card-cover-placeholder) {
+  background: color-mix(in srgb, var(--surface-inset) 25%, transparent);
+}
+.profile-top, .profile-header, .profile-navigation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.profile-top { gap: 8px 16px; margin-block: 10px; }
+.profile-header { flex: 1 1 260px; min-width: 0; gap: 10px; }
+.profile-avatar {
+  position: relative;
+  flex: none;
+  width: 42px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  overflow: hidden;
+}
+button.profile-avatar { cursor: pointer; }
+.profile-avatar img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.profile-avatar-placeholder, .avatar-edit-overlay { display: grid; place-items: center; height: 100%; }
+.profile-avatar-placeholder { font-size: 1.3rem; }
+.avatar-edit-overlay { position: absolute; inset: 0; background: rgb(0 0 0 / .62); opacity: 0; }
+.profile-avatar:is(:hover, :focus-visible) .avatar-edit-overlay { opacity: 1; }
+.profile-info { flex: 1; min-width: min(100%, 90px); }
+.profile-display-name { margin: 0; line-height: 1.15; overflow-wrap: anywhere; font-size: clamp(1.2rem, 3vw, 1.6rem); color: var(--text-strong); }
+.profile-username { font-size: .85rem; color: var(--text-dim); overflow-wrap: anywhere; }
+.profile-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.profile-navigation { gap: 8px; }
+.profile-about {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 31%);
+  align-items: start;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding-block-end: 24px;
+  padding-inline-end: var(--scrollbar-overlay-inset);
+}
+.bio-section, .about-sidebar { min-width: 0; padding: clamp(12px, 2vw, 24px); }
+.about-sidebar { display: flex; flex-direction: column; gap: 20px; border-inline-start: 1px solid var(--border); }
+.about-sidebar > .btn { align-self: flex-start; }
+.section-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.section-title h2 { font-size: 1rem; color: var(--text-strong); margin: 0; margin-inline-end: auto; }
+.section-title .btn { font-size: .8rem; padding: 3px 8px; }
+.bio-content { overflow-wrap: anywhere; line-height: 1.75; }
+.bio-content :deep(> p:not(:has(img))), .bio-content :deep(> ul), .bio-content :deep(> ol) { max-width: 85ch; }
+.bio-content.empty { color: var(--text-dim); }
+.bio-content :deep(img) { max-width: 100%; height: auto; }
+.bio-content :deep(table) { display: block; overflow: auto; }
+.bio-content :deep(> :first-child) { margin-top: 0; }
+.bio-editor textarea { width: 100%; min-height: 140px; resize: vertical; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.bio-editor-hint, .bio-actions [role="status"] { font-size: .8rem; color: var(--text-dim); }
+.bio-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
+.bio-actions [role="status"] { margin-inline-end: auto; }
+.profile-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stat-item { font-size: .8rem; color: var(--text-dim); }
+.stat-item strong { display: block; color: var(--text-strong); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.score-label { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; font-size: .85rem; }
+.score-label strong { color: var(--text-strong); }
+.score-section progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.score-section p, .donation-card p, .donation-empty { color: var(--text-dim); font-size: .82rem; margin: 0; }
+.social-links { display: flex; gap: 8px 12px; flex-wrap: wrap; font-size: .85rem; }
+.social-link { overflow-wrap: anywhere; }
+.donation-section { border-top: 1px solid var(--border); padding-top: 14px; }
+.donation-card { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .donation-modal { --dialog-width: 520px; text-align: center; }
 .donation-modal img { display: block; max-width: min(100%, 420px); max-height: 65vh; margin: 0 auto; object-fit: contain; background: #fff; border-radius: 6px; }
 .donation-modal p { color: var(--text-dim); margin: 14px 0 0; font-size: .86rem; }
-.section-title { font-size: 1rem; font-weight: 700; color: var(--text-strong); margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
-.bio-content { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px 20px; line-height: 1.75; font-size: 0.9rem; min-height: 60px; }
-.bio-content.empty { color: var(--text-dim); font-style: italic; }
-.bio-editor { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
-.bio-editor textarea { background: var(--bg); }
 .manage-toolbar { background: var(--surface-inset); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
-.bio-editor-hint { font-size: 0.78rem; color: var(--text-dim); margin-top: 6px; }
-.bio-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 8px; }
 .btn-follow-dev:not(.btn-primary) { color: var(--accent); border-color: var(--accent); background: var(--accent-tint); }
 .btn-follow-dev:not(.btn-primary):hover { background: var(--surface-hover); }
+@media (max-width: 760px) {
+  .has-profile-banner .profile-catalog :deep(.catalog-sidebar) { background: transparent; }
+  .has-profile-banner .profile-catalog :deep(.sidebar-content.open) {
+    background: color-mix(in srgb, var(--surface-solid) 84%, transparent);
+    backdrop-filter: blur(12px);
+  }
+}
+@media (max-width: 640px) {
+  .profile-about { grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .about-sidebar { border-inline-start: 0; border-block-start: 1px solid var(--border); }
+}
 </style>

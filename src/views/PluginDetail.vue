@@ -6,8 +6,9 @@ import PluginCover from '../components/PluginCover.vue'
 import PluginActions from '../components/PluginActions.vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
+import { formatBytes } from '../utils/format'
 import { mdToHtml } from '../utils/markdown'
-import { getCategory, pluginCommentAnchor, type Plugin } from '../utils/plugins'
+import { getCategory, pluginCommentAnchor, pluginPackageSizes, type Plugin } from '../utils/plugins'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,6 +38,7 @@ const commentsSection = ref<HTMLElement>()
 const deleting = ref(false)
 const deleteError = ref('')
 const copyStatus = ref('')
+const packages = computed(() => pluginPackageSizes(plugin.value?.package_sizes, ['windows', 'android']))
 const category = computed(() => getCategory(plugin.value?.category || 'other'))
 
 async function fetchPlugin(entry: string, branch: 'master' | 'dev', signal?: AbortSignal): Promise<Plugin | undefined> {
@@ -142,7 +144,7 @@ async function copyReason() {
 
 async function deletePlugin() {
   const item = plugin.value
-  if (!item || deleting.value || !(auth.isAdmin || auth.userAuth?.username === item.by)) return
+  if (!item || deleting.value || !(!auth.isAdmin && auth.userAuth?.username === item.by)) return
   if (!confirm(`${t('store.delete.confirm_before')} “${item.name}” (${t(`store.branch.${item.branch}` as const)})${t('store.delete.confirm_after')}`)) return
   deleting.value = true
   deleteError.value = ''
@@ -198,7 +200,7 @@ async function deletePlugin() {
               <div class="detail-tags">
                 <span :class="['card-category', 'cat-' + plugin.category]">{{ category.icon }} {{ category.name }}</span>
                 <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ t(`store.branch.${plugin.branch}` as const) }}</span>
-                <button v-if="auth.isAdmin || auth.userAuth?.username === plugin.by" type="button"
+                <button v-if="!auth.isAdmin && auth.userAuth?.username === plugin.by" type="button"
                   class="btn-sm btn-danger-sm detail-delete" :disabled="deleting" @click="deletePlugin">{{ t('common.delete') }}</button>
               </div>
               <h1>{{ plugin.name }}</h1>
@@ -218,6 +220,14 @@ async function deletePlugin() {
               <PluginActions :plugin="plugin" :comments-open="showComments" @open-comments="openComments"
                 @need-login="auth.loginOpen = true" @like-count="plugin.like_count = $event"
                 @favorite-count="plugin.favorite_count = $event" />
+              <div v-if="packages.length" class="detail-package-sizes">
+                <h2>{{ t('store.field.package_size') }}</h2>
+                <dl class="detail-facts">
+                  <div v-for="[label, size] in packages" :key="label">
+                    <dt>{{ label }}</dt><dd>{{ formatBytes(size) }}</dd>
+                  </div>
+                </dl>
+              </div>
               <p v-if="deleteError" class="detail-error" role="alert">{{ deleteError }}</p>
             </div>
           </section>
@@ -278,6 +288,9 @@ async function deletePlugin() {
 .detail-facts { gap: 8px 22px; margin: 12px 0; }
 .detail-facts dt { font-size: .8rem; color: var(--text-dim); }
 .detail-facts dd { font-weight: 600; margin: 0; }
+.detail-package-sizes { margin-block-start: 16px; }
+.detail-package-sizes h2 { font-size: .9rem; margin: 0; color: var(--text-strong); }
+.detail-package-sizes .detail-facts { margin-block: 4px 0; font-variant-numeric: tabular-nums; }
 .detail-delete { margin-inline-start: auto; }
 .detail-error { color: var(--danger); }
 .detail-deprecated, .detail-readme, .detail-comments { margin-top: 16px; padding: clamp(10px, 2vw, 20px); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }

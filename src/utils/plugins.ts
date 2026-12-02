@@ -1,6 +1,32 @@
 import { computed } from 'vue'
 import { locale, t } from '../i18n'
 
+const PLUGIN_PLATFORMS = [
+  ['windows', 'Windows'],
+  ['linux', 'Linux'],
+  ['macos', 'macOS'],
+  ['android', 'Android'],
+] as const
+
+type PluginPlatform = typeof PLUGIN_PLATFORMS[number][0]
+
+export interface PluginPackageSizes {
+  full: number | null
+  platforms: Partial<Record<PluginPlatform, number>>
+}
+
+export function pluginPackageSizes(sizes?: PluginPackageSizes, platforms?: readonly PluginPlatform[]): [string, number][] {
+  if (!sizes) return []
+  const packages: [string, number][] = []
+  for (const [key, label] of PLUGIN_PLATFORMS) {
+    if (platforms && !platforms.includes(key)) continue
+    const bytes = sizes.platforms[key] ?? sizes.full
+    if (bytes != null) packages.push([label, bytes])
+  }
+  if (sizes.full != null) packages.push([t('store.package.full'), sizes.full])
+  return packages
+}
+
 export type PluginBranch = 'master' | 'dev'
 
 export interface Plugin {
@@ -21,6 +47,7 @@ export interface Plugin {
   deprecated: boolean
   deprecated_reason?: string
   published_at: string
+  package_sizes?: PluginPackageSizes
 }
 
 export const CATEGORIES = [

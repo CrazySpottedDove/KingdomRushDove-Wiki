@@ -80,7 +80,7 @@ function searchChanged() {
 }
 
 function canDelete(plugin: Plugin) {
-  return !props.author && (auth.isAdmin || auth.userAuth?.username === plugin.by)
+  return !props.author && (auth.isAdmin ? props.selectable : auth.userAuth?.username === plugin.by)
 }
 
 function detailTo(plugin: Plugin, comments = false) {
@@ -167,12 +167,6 @@ defineExpose({ reload, items, branch })
           <input v-model="selected" type="checkbox" :value="plugin.entry"
             :aria-label="t('store.admin.select_plugin') + ' ' + plugin.name" />
         </label>
-      </template>
-      <template #metadata>
-        <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ plugin.branch }}</span>
-        <span v-if="plugin.branch === 'dev' && plugin.release_version" class="card-release-version">
-          {{ t('store.field.release_version') }} {{ plugin.release_version }}
-        </span>
       </template>
       <template #actions>
         <PluginActions :plugin="plugin" :comments-to="detailTo(plugin, true)" @need-login="emit('need-login')"

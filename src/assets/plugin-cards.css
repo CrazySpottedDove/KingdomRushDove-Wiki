@@ -1,14 +1,11 @@
 /* ── Plugin card ───────────────────────────────── */
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .plugin-card {
+  --card-highlight: inset 0 1px 0 rgb(255 255 255 / 24%), inset 0 0 18px rgb(255 255 255 / 6%);
   position: relative;
-  background: linear-gradient(
-    145deg,
-    color-mix(in srgb, var(--surface-hover) 78%, transparent),
-    color-mix(in srgb, var(--surface-solid) 74%, transparent)
-  );
-  backdrop-filter: blur(14px) saturate(125%);
-  border: 1px solid var(--border);
+  background: var(--surface-solid);
+  border: 1px solid color-mix(in srgb, var(--text-strong) 17%, var(--border));
   border-radius: 10px;
+  box-shadow: var(--card-highlight), 0 3px 12px color-mix(in srgb, var(--shadow-color) 55%, transparent);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -17,9 +14,20 @@
     box-shadow 0.15s,
     border-color 0.15s;
 }
+@supports (backdrop-filter: blur(1px)) {
+  :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .plugin-card {
+    background: linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--surface-hover) 67%, transparent),
+      color-mix(in srgb, var(--surface-solid) 40%, transparent) 65%,
+      color-mix(in srgb, var(--surface-solid) 52%, transparent)
+    );
+    backdrop-filter: blur(24px) saturate(135%);
+  }
+}
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .plugin-card-selected {
   border-color: var(--accent2);
-  box-shadow: 0 0 0 1px var(--accent2) inset;
+  box-shadow: 0 0 0 1px var(--accent2) inset, var(--card-highlight);
 }
 .card-management {
   position: absolute;
@@ -51,7 +59,7 @@
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .plugin-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 24px var(--shadow-color);
+  box-shadow: var(--card-highlight), 0 6px 24px var(--shadow-color);
   border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .plugin-card-deprecated {
@@ -83,11 +91,11 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--surface-inset) 60%, transparent);
+  background: color-mix(in srgb, var(--surface-inset) 28%, transparent);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon {
   font-size: 2.5rem;
-  opacity: 0.35;
+  opacity: 0.55;
   color: color-mix(in srgb, var(--chip-c, var(--text-dim)) var(--chip-ink), var(--text-strong));
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon-gameplay {

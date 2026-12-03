@@ -1484,9 +1484,6 @@ watch(
 body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 #app:has(> .plugin-store) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .page-wrap.plugin-store { width: 100%; max-width: none; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.plugin-store .plugin-catalog {
-  background: radial-gradient(ellipse at 75% 10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 68%);
-}
 .plugin-store > .upload-box { overflow: auto; overscroll-behavior: contain; }
 .plugin-store > .upload-box { max-height: 35dvh; flex: 0 1 auto; }
 .plugin-store .top-bar-actions { flex-wrap: wrap; }

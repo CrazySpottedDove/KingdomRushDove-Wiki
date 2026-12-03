@@ -1,7 +1,12 @@
 /* ── Plugin card ───────────────────────────────── */
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .plugin-card {
   position: relative;
-  background: var(--surface);
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--surface-hover) 78%, transparent),
+    color-mix(in srgb, var(--surface-solid) 74%, transparent)
+  );
+  backdrop-filter: blur(14px) saturate(125%);
   border: 1px solid var(--border);
   border-radius: 10px;
   overflow: hidden;
@@ -51,7 +56,6 @@
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .plugin-card-deprecated {
   border-color: color-mix(in srgb, var(--danger) 45%, var(--border));
-  opacity: 0.86;
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .card-deprecated-badge {
   display: inline-block;
@@ -79,6 +83,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  background: color-mix(in srgb, var(--surface-inset) 60%, transparent);
 }
 :where(.plugin-store, .plugin-catalog, .plugin-detail-page) .cover-icon {
   font-size: 2.5rem;
@@ -132,7 +137,7 @@
   min-width: 0;
 }
 .card-summary-row:first-child { align-items: baseline; }
-.card-heading { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.card-heading { display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; }
 .card-heading .card-version {
   flex-shrink: 0;
   max-width: 36%;
@@ -193,27 +198,20 @@
   text-overflow: ellipsis;
 }
 .catalog-grid :is(.card-title, .card-desc) { margin: 0; }
-.catalog-grid .card-title :is(a, button) { color: inherit; }
-.catalog-grid .card-title a {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
+.catalog-grid .card-title :is(a, button) {
+  display: block;
+  max-width: 100%;
+  color: inherit;
   overflow: hidden;
-  overflow-wrap: anywhere;
-  white-space: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .catalog-grid .card-title button {
-  display: inline-block;
-  max-width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   font: inherit;
   cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: top;
 }
 .catalog-grid .card-title button:hover { text-decoration: underline; }
 .catalog-grid :is(.card-cover, .author-avatar-link) img[hidden] { display: none; }

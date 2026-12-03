@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useMessagesStore } from '../stores/messages'
@@ -15,6 +15,7 @@ const route = useRoute()
 const auth = useAuthStore()
 const inbox = useMessagesStore()
 const showPlugins = computed(() => route.query.section === 'plugins')
+const pluginsSection = computed(() => ({ query: { ...route.query, section: 'plugins' } }))
 
 interface DevData {
   username: string
@@ -49,6 +50,8 @@ const notFound = ref(false)
 const editingBio = ref(false)
 const bioText = ref('')
 const bioStatus = ref('')
+const bioInput = ref<HTMLTextAreaElement>()
+const bioPreview = computed(() => mdToHtml(bioText.value))
 
 // Manage mode
 const manageMode = ref(false)
@@ -103,9 +106,11 @@ const socialLinksEntries = computed<[string, string][]>(() => {
   return Object.entries(obj)
 })
 
-function toggleBioEdit() {
+async function startBioEdit() {
   editingBio.value = true
   bioText.value = devData.value?.bio_md || ''
+  await nextTick()
+  bioInput.value?.focus()
 }
 
 function cancelBioEdit() {
@@ -342,24 +347,34 @@ watch(targetUser, (_, __, onCleanup) => {
         <div class="bio-section">
           <div class="section-title">
             <h2>{{ t('dev.about') }}</h2>
-            <button v-if="isOwnProfile" class="btn" type="button" @click="toggleBioEdit">{{ t('common.edit') }}</button>
+            <button v-if="isOwnProfile && !editingBio" class="btn" type="button" @click="startBioEdit">{{ t('common.edit') }}</button>
           </div>
           <div v-if="!editingBio" class="bio-content" :class="{ empty: !devData.bio_md || !devData.bio_md.trim() }" v-html="devData.bio_md && devData.bio_md.trim() ? mdToHtml(devData.bio_md) : t('dev.no_bio')"></div>
           <div v-else class="bio-editor">
-            <textarea v-model="bioText" :placeholder="t('dev.bio_placeholder')" :aria-label="t('dev.about')"></textarea>
             <p class="bio-editor-hint">{{ t('dev.bio_hint') }}</p>
+            <div class="bio-editor-panes">
+              <textarea ref="bioInput" v-model="bioText" :placeholder="t('dev.bio_placeholder')" :aria-label="t('dev.about')"></textarea>
+              <section class="bio-preview" :aria-label="t('dev.bio_preview')" tabindex="0">
+                <h3>{{ t('dev.bio_preview') }}</h3>
+                <div v-if="bioText.trim()" class="bio-content" v-html="bioPreview"></div>
+              </section>
+            </div>
             <div class="bio-actions">
               <span role="status">{{ bioStatus }}</span>
-              <button class="btn" @click="cancelBioEdit">{{ t('common.cancel') }}</button>
-              <button class="btn btn-primary" @click="saveBio">{{ t('common.save') }}</button>
+              <button class="btn" type="button" @click="cancelBioEdit">{{ t('common.cancel') }}</button>
+              <button class="btn btn-primary" type="button" @click="saveBio">{{ t('common.save') }}</button>
             </div>
           </div>
         </div>
         <aside class="about-sidebar">
           <div class="profile-stats">
-            <div class="stat-item"><strong>{{ devData.plugin_count || 0 }}</strong>{{ t('dev.stat.plugins') }}</div>
-            <div class="stat-item"><strong>{{ devData.total_downloads || 0 }}</strong>{{ t('dev.stat.downloads') }}</div>
-            <div class="stat-item"><strong>{{ devData.total_likes || 0 }}</strong>{{ t('dev.stat.likes') }}</div>
+            <RouterLink v-for="[label, count] in ([
+              ['dev.stat.plugins', devData.plugin_count],
+              ['dev.stat.downloads', devData.total_downloads],
+              ['dev.stat.likes', devData.total_likes],
+            ] as const)" :key="label" :to="pluginsSection" class="stat-item stat-link">
+              <strong>{{ count || 0 }}</strong>{{ t(label) }} <span aria-hidden="true">›</span>
+            </RouterLink>
             <button v-if="isOwnProfile" type="button" class="stat-item stat-link" aria-haspopup="dialog" @click="profileList = 'following'">
               <strong>{{ auth.loadingReactions ? '—' : auth.myFollowedDevs.size }}</strong>{{ t('dev.followed_users') }} <span aria-hidden="true">›</span>
             </button>
@@ -457,20 +472,15 @@ watch(targetUser, (_, __, onCleanup) => {
   background: color-mix(in srgb, var(--bg) 52%, transparent);
 }
 .has-profile-banner .profile-catalog {
-  --surface: color-mix(in srgb, var(--surface-solid) 66%, transparent);
-  background: color-mix(in srgb, var(--bg) 24%, transparent);
+  --catalog-background: color-mix(in srgb, var(--bg) 62%, transparent);
+  background: var(--catalog-background);
 }
 .has-profile-banner .profile-catalog :deep(.catalog-sidebar),
-.has-profile-banner .profile-catalog :deep(.catalog-pages) {
-  background: color-mix(in srgb, var(--bg) 62%, transparent);
-}
+.has-profile-banner .profile-catalog :deep(.catalog-pages),
+.has-profile-banner .profile-catalog :deep(.catalog-sort),
 .has-profile-banner .profile-catalog :deep(.catalog-tools input[type="search"]) {
-  background: color-mix(in srgb, var(--bg) 62%, transparent);
+  background: var(--catalog-background);
 }
-.has-profile-banner .profile-catalog :deep(.card-cover) {
-  background: color-mix(in srgb, var(--surface-inset) 25%, transparent);
-}
-.has-profile-banner .profile-catalog :deep(.card-cover img) { opacity: .72; }
 .profile-header, .profile-navigation {
   display: flex;
   align-items: center;
@@ -522,12 +532,26 @@ button.profile-avatar { cursor: pointer; }
 .section-title .btn { font-size: .8rem; padding: 3px 8px; }
 .bio-content { overflow-wrap: anywhere; line-height: 1.75; }
 .bio-content :deep(> p:not(:has(img))), .bio-content :deep(> ul), .bio-content :deep(> ol) { max-width: 85ch; }
+.bio-content :deep(> * + *) { margin-block-start: .65em; }
+.bio-content :deep(:is(ul, ol)) { padding-inline-start: 1.5em; }
 .bio-content.empty { color: var(--text-dim); }
 .bio-content :deep(img) { max-width: 100%; height: auto; }
-.bio-content :deep(table) { display: block; overflow: auto; }
-.bio-content :deep(> :first-child) { margin-top: 0; }
-.bio-editor textarea { width: 100%; min-height: 140px; resize: vertical; padding: 10px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.bio-content :deep(:is(table, pre)) { display: block; overflow: auto; }
+.bio-editor-panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.bio-editor textarea, .bio-preview {
+  width: 100%;
+  height: clamp(240px, 55dvh, 720px);
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+}
+.bio-editor textarea { resize: vertical; font: inherit; }
+.bio-preview { overflow: auto; }
+.bio-preview h3 { margin: 0 0 10px; color: var(--text-dim); font-size: .85rem; }
 .bio-editor-hint, .bio-actions [role="status"] { font-size: .8rem; color: var(--text-dim); }
+.bio-editor-hint { margin-bottom: 6px; }
 .bio-actions { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin-top: 8px; }
 .bio-actions [role="status"] { margin-inline-end: auto; }
 .profile-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 12px 8px; }
@@ -551,6 +575,10 @@ button.profile-avatar { cursor: pointer; }
 .manage-toolbar { background: var(--surface-inset); border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 16px; }
 .btn-follow-dev:not(.btn-primary) { color: var(--accent); border-color: var(--accent); background: var(--accent-tint); }
 .btn-follow-dev:not(.btn-primary):hover { background: var(--surface-hover); }
+@media (max-width: 1000px) {
+  .bio-editor-panes { grid-template-columns: minmax(0, 1fr); }
+  .bio-preview { height: auto; min-height: 120px; max-height: 55dvh; }
+}
 @media (max-width: 760px) {
   .has-profile-banner .profile-catalog :deep(.catalog-sidebar) { background: transparent; }
   .has-profile-banner .profile-catalog :deep(.sidebar-content.open) {

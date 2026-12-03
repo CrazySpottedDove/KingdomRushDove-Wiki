@@ -139,7 +139,7 @@ async function fetchPage() {
   const candidates = resolveMdPath().flatMap((c) => (langPrefix.value ? [`${langPrefix.value}${c}`, c] : [c]))
   for (const candidate of candidates) {
     try {
-      const resp = await fetch(`/static/wiki/${candidate}`, { headers: { Accept: 'text/markdown' } })
+      const resp = await fetch(`/static/wiki/${candidate}`, { headers: { Accept: 'text/markdown' }, cache: 'no-cache' })
       if (resp.ok) {
         const md = await resp.text()
         let html = marked.parse(md) as string

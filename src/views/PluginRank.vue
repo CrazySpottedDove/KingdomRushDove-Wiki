@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n'
+import { CATEGORIES } from '../utils/plugins'
 import BarChart from '../components/BarChart.vue'
 import FixedPagination from '../components/FixedPagination.vue'
 import SiteDialog from '../components/SiteDialog.vue'
@@ -30,6 +32,13 @@ interface Trend {
 
 const PAGE_SIZE = 50
 const DAY_OPTIONS = [1, 2, 3, 4, 5, 6, 7]
+
+const route = useRoute()
+const router = useRouter()
+const category = computed(() => CATEGORIES.find(option => option.slug === route.query.category)?.slug ?? '')
+const filterQuery = computed(() => typeof route.query.q === 'string' ? route.query.q.trim() : '')
+const filterDraft = ref(filterQuery.value)
+let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const days = ref(7)
 const page = ref(1)
@@ -68,10 +77,13 @@ async function loadRank() {
   loading.value = true
   failed.value = false
   tableWrap.value?.scrollTo(0, 0)
+  const params: Record<string, string> = { days: String(days.value) }
+  if (category.value) params.category = category.value
+  if (filterQuery.value) params.q = filterQuery.value
   try {
     const [listed, top] = await Promise.all([
-      fetchRank(`days=${days.value}&page=${page.value}&limit=${PAGE_SIZE}`, pending.signal),
-      fetchRank(`days=${days.value}&page=1&limit=10`, pending.signal),
+      fetchRank(new URLSearchParams({ ...params, page: String(page.value), limit: String(PAGE_SIZE) }).toString(), pending.signal),
+      fetchRank(new URLSearchParams({ ...params, page: '1', limit: '10' }).toString(), pending.signal),
     ])
     if (pending.signal.aborted) return
     items.value = listed.items
@@ -103,6 +115,25 @@ function setPage(next: number) {
   page.value = next
   loadRank()
 }
+
+function applyFilters(nextCategory = category.value) {
+  clearTimeout(searchTimer)
+  return router.replace({
+    query: { ...route.query, q: filterDraft.value.trim() || undefined, category: nextCategory || undefined },
+  })
+}
+
+function scheduleSearch() {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => void applyFilters(), 300)
+}
+
+watch(filterQuery, value => { filterDraft.value = value })
+watch([category, filterQuery], () => {
+  page.value = 1
+  topItems.value = []
+  void loadRank()
+})
 
 // ── 单插件查询 ────────────────────────────────────────────────────────────────
 const keyword = ref('')
@@ -154,6 +185,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   compactViewport.removeEventListener('change', syncViewport)
+  clearTimeout(searchTimer)
   rankRequest?.abort()
   trendRequest?.abort()
 })
@@ -192,6 +224,17 @@ async function lookup(entry: string) {
     </header>
 
     <div class="rank-body" :class="{ 'rank-body-compact': compact }">
+      <form class="rank-filters" role="search" :aria-label="t('rank.title')" @submit.prevent="applyFilters()">
+        <input v-model="filterDraft" type="search" autocomplete="off"
+          :placeholder="t('store.catalog.search')" :aria-label="t('store.search_placeholder')"
+          @input="scheduleSearch" />
+        <select class="btn" :value="category" :aria-label="t('dev.field.category')"
+          @change="applyFilters(($event.target as HTMLSelectElement).value)">
+          <option v-for="option in CATEGORIES" :key="option.slug" :value="option.slug">
+            {{ option.slug ? option.name : t('rank.all_categories') }}
+          </option>
+        </select>
+      </form>
       <component :is="compact ? SiteDialog : 'aside'" class="rank-insights-panel"
         v-bind="compact ? { open: insightsOpen, title: t('rank.insights'), size: 'wide' } : {}"
         @close="insightsOpen = false">
@@ -241,7 +284,9 @@ async function lookup(entry: string) {
       <section ref="tableWrap" class="rank-table-wrap" tabindex="0" :aria-label="t('rank.title')" :aria-busy="loading">
         <p v-if="loading" class="rank-hint" role="status">{{ t('common.loading') }}</p>
         <p v-else-if="failed" class="rank-hint error" role="alert">{{ t('rank.error') }}</p>
-        <p v-else-if="items.length === 0" class="rank-hint">{{ t('rank.empty') }}</p>
+        <p v-else-if="items.length === 0" class="rank-hint">
+          {{ t(category || filterQuery ? 'rank.no_matches' : 'rank.empty') }}
+        </p>
         <table v-else class="rank-table">
           <thead>
             <tr>
@@ -310,17 +355,20 @@ async function lookup(entry: string) {
 .rank-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: "table insights";
-  gap: 16px;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: "filters insights" "table insights";
+  gap: 8px 16px;
   min-height: 0;
   padding: 8px;
 }
 .rank-body-compact {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "table";
+  grid-template-areas: "filters" "table";
   padding-inline: 0;
 }
+.rank-filters { grid-area: filters; display: flex; min-width: 0; gap: 8px; }
+.rank-filters input { flex: 1; min-width: 0; }
+.rank-filters select { max-width: 50%; padding-inline: 8px; }
 .rank-insights-panel { grid-area: insights; min-width: 0; }
 .rank-insights { display: grid; gap: 10px; }
 aside.rank-insights-panel .rank-insights > :deep(.bar-chart),

@@ -649,6 +649,7 @@ export const en: Record<MessageKey, string> = {
   // ── Plugin download leaderboard ────────────────
   'rank.title': 'Plugin download leaderboard',
   'rank.pagination': 'Leaderboard pagination',
+  'rank.insights': 'Charts and search',
   'rank.window': 'Window',
   'rank.days': '{n}d',
   'rank.chart.title': 'Top 10 by download increase',

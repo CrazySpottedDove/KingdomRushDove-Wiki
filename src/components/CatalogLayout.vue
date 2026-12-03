@@ -100,9 +100,6 @@ defineExpose({ resetScroll })
 .catalog-manage { grid-area: manage; max-height: 25dvh; overflow: auto; padding-inline-end: var(--scrollbar-overlay-inset); }
 .catalog-list {
   grid-area: list;
-  background-image:
-    radial-gradient(ellipse at 17% 35%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 63%),
-    radial-gradient(ellipse at 87% 66%, color-mix(in srgb, var(--accent2) 24%, transparent), transparent 60%);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;

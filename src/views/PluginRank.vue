@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import { t } from '../i18n'
 import BarChart from '../components/BarChart.vue'
 import FixedPagination from '../components/FixedPagination.vue'
+import SiteDialog from '../components/SiteDialog.vue'
 
 interface RankItem {
   entry: string
@@ -36,7 +37,10 @@ const total = ref(0)
 const items = ref<RankItem[]>([])
 const loading = ref(false)
 const failed = ref(false)
-const content = ref<HTMLElement>()
+const tableWrap = ref<HTMLElement>()
+const compactViewport = window.matchMedia('(max-width: 860px), (max-height: 880px)')
+const compact = ref(compactViewport.matches)
+const insightsOpen = ref(false)
 let rankRequest: AbortController | undefined
 
 // Top 10 与列表走**同一个接口**（只换分页参数），保证图与表口径完全一致
@@ -63,7 +67,7 @@ async function loadRank() {
   rankRequest = pending
   loading.value = true
   failed.value = false
-  content.value?.scrollTo(0, 0)
+  tableWrap.value?.scrollTo(0, 0)
   try {
     const [listed, top] = await Promise.all([
       fetchRank(`days=${days.value}&page=${page.value}&limit=${PAGE_SIZE}`, pending.signal),
@@ -139,16 +143,28 @@ async function search() {
   }
 }
 
-onMounted(loadRank)
+function syncViewport(event: MediaQueryListEvent) {
+  compact.value = event.matches
+  insightsOpen.value = false
+}
+
+onMounted(() => {
+  compactViewport.addEventListener('change', syncViewport)
+  void loadRank()
+})
 onUnmounted(() => {
+  compactViewport.removeEventListener('change', syncViewport)
   rankRequest?.abort()
   trendRequest?.abort()
 })
 
 /** 榜上点插件名 = 就地查它的增量与每日明细（商店页不支持按 entry 深链，不做假承诺） */
-function lookup(entry: string) {
+async function lookup(entry: string) {
   keyword.value = entry
-  queryInput.value?.scrollIntoView({ block: 'nearest' })
+  if (compact.value) {
+    insightsOpen.value = true
+    await nextTick()
+  }
   queryInput.value?.focus({ preventScroll: true })
   void search()
 }
@@ -170,11 +186,16 @@ function lookup(entry: string) {
           {{ t('rank.days', { n: d }) }}
         </button>
       </div>
+      <button v-if="compact" type="button" class="btn" aria-haspopup="dialog" @click="insightsOpen = true">
+        {{ t('rank.insights') }}
+      </button>
     </header>
 
-    <div ref="content" class="rank-content" tabindex="0" :aria-label="t('rank.title')">
-      <div class="rank-body">
-        <aside class="rank-insights">
+    <div class="rank-body" :class="{ 'rank-body-compact': compact }">
+      <component :is="compact ? SiteDialog : 'aside'" class="rank-insights-panel"
+        v-bind="compact ? { open: insightsOpen, title: t('rank.insights'), size: 'wide' } : {}"
+        @close="insightsOpen = false">
+        <div class="rank-insights">
           <BarChart v-if="topBarItems.length"
             :items="topBarItems" :title="t('rank.chart.title')" />
           <section class="rank-query">
@@ -197,7 +218,7 @@ function lookup(entry: string) {
             <p v-else-if="trendFailed" class="rank-hint error">{{ t('rank.error') }}</p>
 
             <template v-else-if="trend">
-              <p class="trend-name">{{ trend.name }}</p>
+              <p class="trend-name" :title="trend.name">{{ trend.name }}</p>
               <dl class="trend-stats">
                 <div>
                   <dt>{{ t('rank.query.total') }}</dt>
@@ -215,36 +236,36 @@ function lookup(entry: string) {
               <BarChart :items="dailyBarItems" :title="t('rank.query.daily')" />
             </template>
           </section>
-        </aside>
-        <div class="rank-table-wrap">
-          <p v-if="loading" class="rank-hint" role="status">{{ t('common.loading') }}</p>
-          <p v-else-if="failed" class="rank-hint error" role="alert">{{ t('rank.error') }}</p>
-          <p v-else-if="items.length === 0" class="rank-hint">{{ t('rank.empty') }}</p>
-          <table v-else class="rank-table">
-            <thead>
-              <tr>
-                <th class="col-rank">{{ t('rank.table.rank') }}</th>
-                <th>{{ t('rank.table.plugin') }}</th>
-                <th>{{ t('rank.table.author') }}</th>
-                <th class="col-num">{{ t('rank.table.delta') }}</th>
-                <th class="col-num">{{ t('rank.table.downloads') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(item, i) in items" :key="item.entry">
-                <td class="col-rank">{{ (page - 1) * PAGE_SIZE + i + 1 }}</td>
-                <td>
-                  <button type="button" class="link-btn" @click="lookup(item.entry)">{{ item.name }}</button>
-                  <span class="entry">{{ item.entry }}</span>
-                </td>
-                <td>{{ item.by }}</td>
-                <td class="col-num delta">+{{ item.delta }}</td>
-                <td class="col-num">{{ item.downloads }}</td>
-              </tr>
-            </tbody>
-          </table>
         </div>
-      </div>
+      </component>
+      <section ref="tableWrap" class="rank-table-wrap" tabindex="0" :aria-label="t('rank.title')" :aria-busy="loading">
+        <p v-if="loading" class="rank-hint" role="status">{{ t('common.loading') }}</p>
+        <p v-else-if="failed" class="rank-hint error" role="alert">{{ t('rank.error') }}</p>
+        <p v-else-if="items.length === 0" class="rank-hint">{{ t('rank.empty') }}</p>
+        <table v-else class="rank-table">
+          <thead>
+            <tr>
+              <th class="col-rank">{{ t('rank.table.rank') }}</th>
+              <th>{{ t('rank.table.plugin') }}</th>
+              <th>{{ t('rank.table.author') }}</th>
+              <th class="col-num">{{ t('rank.table.delta') }}</th>
+              <th class="col-num">{{ t('rank.table.downloads') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(item, i) in items" :key="item.entry">
+              <td class="col-rank">{{ (page - 1) * PAGE_SIZE + i + 1 }}</td>
+              <td>
+                <button type="button" class="link-btn" @click="lookup(item.entry)">{{ item.name }}</button>
+                <span class="entry">{{ item.entry }}</span>
+              </td>
+              <td>{{ item.by }}</td>
+              <td class="col-num delta">+{{ item.delta }}</td>
+              <td class="col-num">{{ item.downloads }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
     </div>
     <FixedPagination :page="page" :total-pages="totalPages" :label="t('rank.pagination')" @update:page="setPage" />
   </main>
@@ -286,28 +307,36 @@ function lookup(entry: string) {
   margin-right: 4px;
 }
 .window-picker .btn { width: auto; white-space: nowrap; }
-.rank-content { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 8px; padding-inline-end: max(8px, var(--scrollbar-overlay-inset)); }
-.rank-content:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rank-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);
+  grid-template-rows: minmax(0, 1fr);
   grid-template-areas: "table insights";
   gap: 16px;
-  align-items: start;
+  min-height: 0;
+  padding: 8px;
 }
-.rank-insights { grid-area: insights; display: grid; gap: 12px; min-width: 0; }
-@media (max-width: 860px) {
-  .rank-body {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "insights" "table";
-  }
+.rank-body-compact {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "table";
+  padding-inline: 0;
 }
+.rank-insights-panel { grid-area: insights; min-width: 0; }
+.rank-insights { display: grid; gap: 10px; }
+aside.rank-insights-panel .rank-insights > :deep(.bar-chart),
+aside.rank-insights-panel .rank-query { padding: 10px; }
+aside.rank-insights-panel :deep(.bar-row) { margin-bottom: 2px; line-height: 1.2; }
+.rank-body-compact .rank-query { order: -1; }
 .rank-table-wrap {
   grid-area: table;
   min-width: 0;
-  overflow-x: auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding-block-end: var(--scrollbar-overlay-inset);
 }
+.rank-table-wrap:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .rank-table {
   display: table;
   width: 100%;
@@ -323,6 +352,10 @@ function lookup(entry: string) {
   text-align: left;
 }
 .rank-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  box-shadow: inset 0 -1px var(--border);
   color: var(--text-dim);
   font-weight: 500;
   white-space: nowrap;
@@ -386,20 +419,26 @@ function lookup(entry: string) {
 .trend-name {
   margin: 0 0 8px;
   font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .trend-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  margin: 0 0 14px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
 }
 .trend-stats dt {
   color: var(--text-dim);
   font-size: 0.78rem;
+  line-height: 1.3;
 }
 .trend-stats dd {
   margin: 2px 0 0;
   font-size: 1.05rem;
+  line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
 .rank-hint {

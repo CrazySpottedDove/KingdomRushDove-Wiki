@@ -475,7 +475,6 @@ watch(targetUser, (_, __, onCleanup) => {
   --catalog-background: color-mix(in srgb, var(--bg) 62%, transparent);
   background: var(--catalog-background);
 }
-.has-profile-banner .profile-catalog :deep(.catalog-list) { background-image: none; }
 .has-profile-banner .profile-catalog :deep(.catalog-sidebar),
 .has-profile-banner .profile-catalog :deep(.catalog-pages),
 .has-profile-banner .profile-catalog :deep(.catalog-sort),

@@ -4,7 +4,7 @@ import { RouterLink, type RouteLocationRaw } from 'vue-router'
 import PluginCover from './PluginCover.vue'
 import { t } from '../i18n'
 import { dateOnly, formatBytes } from '../utils/format'
-import { getCategory, pluginPackages, pluginSortPackage, type Plugin, type PluginSortPlatform } from '../utils/plugins'
+import { getCategory, pluginPackages, type Plugin } from '../utils/plugins'
 
 const props = defineProps<{
   item: Pick<Plugin, 'entry' | 'name' | 'by' | 'category' | 'version' | 'published_at' | 'desc' | 'has_cover' | 'package_sizes'>
@@ -14,7 +14,6 @@ const props = defineProps<{
   revision?: number
   selected?: boolean
   deprecated?: boolean
-  sortPlatform?: PluginSortPlatform
 }>()
 defineEmits<{ open: [] }>()
 const category = computed(() => getCategory(props.item.category || 'other'))
@@ -24,9 +23,7 @@ const packages = computed(() => {
   const platformPackages = available.filter(pack => pack.platform !== 'full')
   return platformPackages.length ? platformPackages : available
 })
-const sortPackage = computed(() => props.sortPlatform && pluginSortPackage(props.item.package_sizes, props.sortPlatform))
 const sizePreview = computed(() => {
-  if (props.sortPlatform) return sortPackage.value ? formatBytes(sortPackage.value.bytes) : ''
   if (!packages.value.length) return ''
   const bytes = packages.value.map(pack => pack.bytes)
   const smallest = formatBytes(Math.min(...bytes))
@@ -54,8 +51,7 @@ const sizeBreakdown = computed(() => packages.value.map(({ label, bytes }) => `$
             </h3>
             <span class="card-version" :title="item.version">v{{ item.version }}</span>
           </div>
-          <span v-if="sizePreview" class="card-package-size" :aria-label="t('store.field.package_size') + ' ' + sizePreview"
-            :title="sortPackage?.label">
+          <span v-if="sizePreview" class="card-package-size" :aria-label="t('store.field.package_size') + ' ' + sizePreview">
             {{ sizePreview }}
           </span>
         </div>

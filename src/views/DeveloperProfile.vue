@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useMessagesStore } from '../stores/messages'
 import PluginCatalog from '../components/PluginCatalog.vue'
+import PluginUpload from '../components/PluginUpload.vue'
 import ProfileActivityDialog from '../components/ProfileActivityDialog.vue'
 import SiteDialog from '../components/SiteDialog.vue'
 import { pickImage } from '../utils/filePicker'
@@ -58,6 +59,7 @@ const manageMode = ref(false)
 const selectedPlugins = ref<Set<string>>(new Set())
 const catalog = ref<InstanceType<typeof PluginCatalog>>()
 const coverRevisions = ref<Record<string, number>>({})
+const showUpload = ref(false)
 
 // Login modal
 const showDonation = ref(false)
@@ -93,6 +95,7 @@ const showMessages = computed(() => !!isOwnProfile.value && route.query.section 
 const profileList = ref<'following' | 'favorites' | null>(null)
 
 watch([() => route.query.section, () => auth.userAuth?.token], () => { profileList.value = null })
+watch([showPlugins, isOwnProfile], () => { showUpload.value = false })
 watch([isOwnProfile, () => auth.userAuth?.token], ([own]) => {
   if (own) void inbox.loadList().catch(() => {})
 }, { immediate: true })
@@ -141,10 +144,16 @@ async function saveBio() {
 
 // Manage Mode functions
 function toggleManageMode() {
+  showUpload.value = false
   manageMode.value = !manageMode.value
   if (!manageMode.value) {
     selectedPlugins.value.clear()
   }
+}
+
+function onPluginUploaded(entry: string, hasNewCover: boolean) {
+  if (hasNewCover) coverRevisions.value[entry] = Date.now()
+  void catalog.value?.reload()
 }
 
 function selectAllPlugins() {
@@ -418,10 +427,13 @@ watch(targetUser, (_, __, onCleanup) => {
       <PluginCatalog v-else ref="catalog" class="profile-catalog" :author="targetUser" :selectable="manageMode && !!isOwnProfile"
         v-model:selected="selectedPlugins" :cover-revisions="coverRevisions" @need-login="auth.loginOpen = true">
         <template v-if="isOwnProfile && !manageMode" #tools>
+          <button type="button" class="btn" aria-controls="profile-plugin-upload" :aria-expanded="showUpload"
+            @click="showUpload = !showUpload">{{ t('store.upload.title') }}</button>
           <button type="button" class="btn" @click="toggleManageMode">{{ t('dev.manage_plugins') }}</button>
         </template>
-        <template v-if="manageMode && isOwnProfile" #manage>
-          <div id="manageToolbar" class="manage-toolbar">
+        <template v-if="isOwnProfile" #manage>
+          <PluginUpload v-show="showUpload" id="profile-plugin-upload" @uploaded="onPluginUploaded" />
+          <div v-if="manageMode" id="manageToolbar" class="manage-toolbar">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button class="btn" @click="selectAllPlugins">{{ t('store.admin.select_all') }}</button>
               <button class="btn" @click="deselectAllPlugins">{{ t('dev.deselect') }}</button>

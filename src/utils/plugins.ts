@@ -13,6 +13,12 @@ export interface PluginPackageSizes {
   platforms: Partial<Record<'windows' | 'android' | 'linux' | 'macos', number>>
 }
 
+export function pluginSortSize(sizes?: PluginPackageSizes) {
+  if (sizes?.full != null) return sizes.full
+  const bytes = Object.values(sizes?.platforms ?? {})
+  return bytes.length ? Math.max(...bytes) : undefined
+}
+
 export function pluginPackages(sizes?: PluginPackageSizes) {
   const packages: { platform: DownloadPlatform; label: string; bytes: number }[] = []
   if (!sizes) return packages
@@ -25,6 +31,7 @@ export function pluginPackages(sizes?: PluginPackageSizes) {
 }
 
 export type PluginBranch = 'master' | 'dev'
+export const PLUGIN_SIZE_SORTS = ['size_asc', 'size_desc'] as const
 
 export interface Plugin {
   entry: string

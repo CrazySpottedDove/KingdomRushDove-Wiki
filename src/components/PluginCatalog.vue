@@ -6,7 +6,7 @@ import PluginCard from './PluginCard.vue'
 import PluginActions from './PluginActions.vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
-import { CATEGORIES, getCategory, type Plugin, type PluginBranch } from '../utils/plugins'
+import { CATEGORIES, getCategory, PLUGIN_SIZE_SORTS, type Plugin, type PluginBranch } from '../utils/plugins'
 
 const props = defineProps<{ author?: string; selectable?: boolean; coverRevisions?: Record<string, number> }>()
 const selected = defineModel<Set<string>>('selected', { required: true })
@@ -15,10 +15,11 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const branches = ['master', 'dev'] as const
-const sorts = ['hot', 'downloads', 'newest'] as const
+const sorts = ['hot', 'downloads', 'newest', ...PLUGIN_SIZE_SORTS] as const
 const branch = computed<PluginBranch>(() => route.query.branch === 'dev' ? 'dev' : 'master')
 const category = computed(() => CATEGORIES.some(c => c.slug === route.query.category) ? String(route.query.category) : '')
 const sort = computed(() => sorts.find(value => value === route.query.sort) || 'hot')
+const sortingBySize = computed(() => sort.value === 'size_asc' || sort.value === 'size_desc')
 const deprecated = computed(() => route.query.deprecated === '1')
 const search = computed(() => typeof route.query.q === 'string' ? route.query.q : '')
 const page = computed(() => {
@@ -159,7 +160,8 @@ defineExpose({ reload, items, branch })
       <p v-else-if="!items.length" class="catalog-status">{{ t('store.empty.plugins') }}</p>
     </template>
     <PluginCard v-for="plugin in items" :key="plugin.entry" :item="plugin" :detail-to="detailTo(plugin)"
-      :revision="coverRevisions?.[plugin.entry]" :deprecated="plugin.deprecated" :selected="selected.has(plugin.entry)">
+      :revision="coverRevisions?.[plugin.entry]" :deprecated="plugin.deprecated" :selected="selected.has(plugin.entry)"
+      :show-sort-size="sortingBySize">
       <template v-if="selectable || canDelete(plugin)" #management>
         <button v-if="canDelete(plugin)" type="button" class="btn-sm btn-danger-sm"
           :aria-label="t('common.delete') + ' ' + plugin.name" @click="emit('delete', plugin)">{{ t('common.delete') }}</button>

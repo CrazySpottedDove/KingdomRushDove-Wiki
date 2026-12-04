@@ -6,9 +6,10 @@ import PluginCard from '../components/PluginCard.vue'
 import PluginCover from '../components/PluginCover.vue'
 import ActivityButton from '../components/ActivityButton.vue'
 import PluginCatalog from '../components/PluginCatalog.vue'
-import { CATEGORIES, getCategory } from '../utils/plugins'
+import PluginUpload from '../components/PluginUpload.vue'
+import { CATEGORIES, getCategory, PLUGIN_SIZE_SORTS, pluginSortSize, type Plugin } from '../utils/plugins'
 import { pickImage } from '../utils/filePicker'
-import { dateOnly } from '../utils/format'
+import { dateOnly, formatBytes } from '../utils/format'
 import { useAuthStore } from '../stores/auth'
 import { escHtml, mdToHtml } from '../utils/markdown'
 import PluginCommentsModal from '../components/PluginCommentsModal.vue'
@@ -18,15 +19,6 @@ import { t } from '../i18n'
 const auth = useAuthStore()
 
 const _pendingEntry = ref<string | null>(null)
-const _zipFile = ref<File | null>(null)
-const _coverFile = ref<File | null>(null)
-const _coverPreviewUrl = ref<string | null>(null)
-const _zipHasFile = ref(false)
-const _zipFileName = ref('')
-const _coverHasFile = ref(false)
-const uploadStatusText = ref('')
-const uploadStatusColor = ref('')
-
 const manageMode = ref(false)
 const adminManaging = computed(() => auth.isAdmin && manageMode.value)
 const selectedPluginEntries = ref<Set<string>>(new Set())
@@ -42,9 +34,6 @@ const devPlugins = ref<any[]>([])
 const devPluginsErr = ref('')
 const devPluginsLoading = ref(false)
 
-const zipDropZoneRef = ref<HTMLElement | null>(null)
-const coverDropZoneRef = ref<HTMLElement | null>(null)
-const coverPreviewRef = ref<HTMLElement | null>(null)
 const showUpload = ref(false)
 const showDeleteModal = ref(false)
 const uploadVisible = computed(() => showUpload.value && auth.isLoggedIn)
@@ -52,11 +41,17 @@ const uploadVisible = computed(() => showUpload.value && auth.isLoggedIn)
 const route = useRoute()
 const router = useRouter()
 const catalog = ref<InstanceType<typeof PluginCatalog>>()
+const coverRevisions = ref<Record<string, number>>({})
 const currentItems = computed(() => catalog.value?.items ?? [])
 const currentBranch = computed(() => catalog.value?.branch ?? 'master')
 
 function fetchPage() {
   return catalog.value?.reload()
+}
+
+function onPluginUploaded(entry: string, hasNewCover: boolean) {
+  if (hasNewCover) coverRevisions.value[entry] = Date.now()
+  void fetchPage()
 }
 
 function toggleUpload() {
@@ -140,93 +135,6 @@ async function batchSetDeprecation(deprecated: boolean) {
     batchDeprecateStatus.value = t('common.network_error_detail', { error: e.message })
   } finally {
     batchDeprecateBusy.value = false
-  }
-}
-
-// ── Upload ──
-function onZipSelected(input: HTMLInputElement) {
-  const f = input.files?.[0]
-  if (f) {
-    _zipFile.value = f
-    _zipHasFile.value = true
-    _zipFileName.value = f.name
-  }
-}
-
-function onCoverSelected(input: HTMLInputElement) {
-  const f = input.files?.[0]
-  if (f) setCoverFile(f)
-}
-
-function setCoverFile(f: File) {
-  _coverFile.value = f
-  _coverHasFile.value = true
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    _coverPreviewUrl.value = e.target?.result as string
-  }
-  reader.readAsDataURL(f)
-}
-
-async function uploadPlugin() {
-  uploadStatusColor.value = ''
-  if (!auth.userAuth) {
-    uploadStatusColor.value = 'var(--danger)'
-    uploadStatusText.value = t('store.need_login')
-    return
-  }
-  const zipFile = _zipFile.value
-  if (!zipFile) {
-    uploadStatusColor.value = 'var(--danger)'
-    uploadStatusText.value = t('store.select_zip')
-    return
-  }
-  uploadStatusColor.value = 'var(--text-dim)'
-  uploadStatusText.value = t('store.uploading')
-  try {
-    const resp = await fetch('/plugins/upload', {
-      method: 'POST',
-      headers: auth.bearerHeaders() as Record<string, string>,
-      body: zipFile,
-    })
-    const text = await resp.text()
-    if (!resp.ok) {
-      if (resp.status === 401) {
-        auth.clearUserAuth()
-        uploadStatusColor.value = 'var(--danger)'
-        uploadStatusText.value = t('store.login_expired')
-        return
-      }
-      uploadStatusColor.value = 'var(--danger)'
-      uploadStatusText.value = '❌ ' + text
-      return
-    }
-    const result = JSON.parse(text)
-    const entry = result.entry
-    const coverFile = _coverFile.value
-    if (coverFile && entry) {
-      uploadStatusText.value = t('store.uploading_cover')
-      await fetch(`/plugins/${encodeURIComponent(entry)}/cover`, {
-        method: 'POST',
-        headers: auth.bearerHeaders() as Record<string, string>,
-        body: coverFile,
-      })
-    }
-    uploadStatusColor.value = 'var(--accent2)'
-    uploadStatusText.value = t('store.upload_ok')
-    setTimeout(() => {
-      _zipFile.value = null
-      _coverFile.value = null
-      _zipHasFile.value = false
-      _zipFileName.value = ''
-      _coverHasFile.value = false
-      _coverPreviewUrl.value = null
-      fetchPage()
-      uploadStatusText.value = ''
-    }, 1500)
-  } catch (e: any) {
-    uploadStatusColor.value = 'var(--danger)'
-    uploadStatusText.value = t('common.network_error_detail', { error: e.message })
   }
 }
 
@@ -318,44 +226,6 @@ async function confirmDelete() {
   }
 }
 
-// ── Drop zones init ──
-function initDropZones() {
-  const zoneZip = zipDropZoneRef.value
-  if (zoneZip) {
-    zoneZip.addEventListener('dragover', (e) => {
-      e.preventDefault()
-      zoneZip.classList.add('dragover')
-    })
-    zoneZip.addEventListener('dragleave', () => zoneZip.classList.remove('dragover'))
-    zoneZip.addEventListener('drop', (e) => {
-      e.preventDefault()
-      zoneZip.classList.remove('dragover')
-      const f = e.dataTransfer?.files[0]
-      if (f && f.name.endsWith('.zip')) {
-        _zipFile.value = f
-        _zipHasFile.value = true
-        _zipFileName.value = f.name
-      }
-    })
-  }
-  const zoneCover = coverDropZoneRef.value
-  if (zoneCover) {
-    zoneCover.addEventListener('dragover', (e) => {
-      e.preventDefault()
-      zoneCover.classList.add('dragover')
-    })
-    zoneCover.addEventListener('dragleave', () => zoneCover.classList.remove('dragover'))
-    zoneCover.addEventListener('drop', (e) => {
-      e.preventDefault()
-      zoneCover.classList.remove('dragover')
-      const f = e.dataTransfer?.files[0]
-      if (f && f.type.startsWith('image/')) setCoverFile(f)
-    })
-  }
-}
-
-onMounted(initDropZones)
-
 // ── Packs ────────────────────────────────────────────────────────────────────
 interface PackListItem {
   entry: string
@@ -419,13 +289,16 @@ const packFormReadme = ref('')
 const packFormEntry = ref('')
 const packMembers = ref<string[]>([])
 const packMemberManualInput = ref('')
-const packPickerItems = ref<any[]>([])
+const PACK_PICKER_SORTS = ['newest', ...PLUGIN_SIZE_SORTS] as const
+const packPickerItems = ref<(Plugin & { packageSizeLabel: string })[]>([])
 const packPickerTotal = ref(0)
 const packPickerPage = ref(1)
 const packPickerSearch = ref('')
 const packPickerCat = ref('')
+const packPickerSort = ref<typeof PACK_PICKER_SORTS[number]>('newest')
 const packPickerLoading = ref(false)
 const _packPickerTimer = ref<ReturnType<typeof setTimeout> | null>(null)
+let packPickerRequest: AbortController | undefined
 
 // pack 操作结果提示（pack 面板内）
 const packNotice = ref<{ text: string; entry?: string } | null>(null)
@@ -742,6 +615,7 @@ function packResetCreateForm() {
   packMemberManualInput.value = ''
   packPickerSearch.value = ''
   packPickerCat.value = ''
+  packPickerSort.value = 'newest'
   packPickerPage.value = 1
   packPickerItems.value = []
   packPickerTotal.value = 0
@@ -799,28 +673,35 @@ async function packOpenEditModal(entry: string) {
 }
 
 async function packPickerLoad(page: number) {
+  if (_packPickerTimer.value) clearTimeout(_packPickerTimer.value)
+  packPickerRequest?.abort()
+  const request = new AbortController()
+  packPickerRequest = request
   packPickerLoading.value = true
   packPickerItems.value = []
   try {
     const params = new URLSearchParams({
       page: String(page),
       limit: String(PACK_PICKER_LIMIT),
-      sort: 'newest',
+      sort: packPickerSort.value,
     })
     if (packPickerSearch.value.trim()) params.set('q', packPickerSearch.value.trim())
     if (packPickerCat.value) params.set('category', packPickerCat.value)
-    const resp = await fetch('/plugins/list?' + params.toString())
+    const resp = await fetch('/plugins/list?' + params.toString(), { signal: request.signal })
     if (resp.ok) {
       const data = await resp.json()
-      packPickerItems.value = data.items || []
+      if (request.signal.aborted) return
+      packPickerItems.value = (data.items || []).map((plugin: Plugin) => {
+        const bytes = pluginSortSize(plugin.package_sizes)
+        return { ...plugin, packageSizeLabel: bytes == null ? '' : formatBytes(bytes) }
+      })
       packPickerTotal.value = data.total || 0
       packPickerPage.value = page
     }
   } catch (_) {
-    packPickerItems.value = []
-    packPickerTotal.value = 0
+    if (!request.signal.aborted) packPickerTotal.value = 0
   } finally {
-    packPickerLoading.value = false
+    if (!request.signal.aborted) packPickerLoading.value = false
   }
 }
 
@@ -1027,6 +908,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   packRequest?.abort()
+  packPickerRequest?.abort()
   window.removeEventListener('popstate', onStorePopState)
   if (_packSearchTimer.value) clearTimeout(_packSearchTimer.value)
   if (_packPickerTimer.value) clearTimeout(_packPickerTimer.value)
@@ -1152,73 +1034,12 @@ watch(
       </PluginCard>
     </CatalogLayout>
 
-    <section v-show="storeView === 'plugins' && uploadVisible" id="plugin-upload" class="upload-box">
-      <h2>{{ t('store.upload.title') }}</h2>
-      <div class="upload-row">
-        <div class="upload-col">
-          <label for="zipFile">{{ t('store.upload.zip_label') }}</label>
-          <div
-            class="drop-zone"
-            :class="{ 'has-file': _zipHasFile }"
-            id="zipDropZone"
-            ref="zipDropZoneRef"
-          >
-            <input
-              type="file"
-              id="zipFile"
-              accept=".zip"
-              @change="onZipSelected($event.target as HTMLInputElement)"
-              @click="($event.target as HTMLInputElement).value = ''"
-            />
-            <div class="drop-zone-icon">📦</div>
-            <div class="drop-zone-label" id="zipDropLabel">
-              {{ _zipHasFile ? `📦 ${_zipFileName}` : t('store.upload.drop') }}
-            </div>
-          </div>
-        </div>
-        <div class="upload-col">
-          <label for="coverFile">{{ t('store.upload.cover_label') }}</label>
-          <div
-            class="drop-zone"
-            :class="{ 'has-file': _coverHasFile }"
-            id="coverDropZone"
-            ref="coverDropZoneRef"
-          >
-            <input
-              type="file"
-              id="coverFile"
-              accept="image/*"
-              @change="onCoverSelected($event.target as HTMLInputElement)"
-              @click="($event.target as HTMLInputElement).value = ''"
-            />
-            <div class="cover-preview" id="coverPreview" ref="coverPreviewRef">
-              <img v-if="_coverPreviewUrl" :src="_coverPreviewUrl" :alt="t('store.upload.cover_preview')" />
-              <span v-else>🖼</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div
-        style="
-          margin-top: 10px;
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          flex-wrap: wrap;
-        "
-      >
-        <button class="btn btn-primary" @click="uploadPlugin()">{{ t('store.upload.submit') }}</button>
-        <button v-if="!auth.isAdmin" class="btn" @click="openDevPlugins()">{{ t('store.dev_manage.button') }}</button>
-        <span
-          id="uploadStatus"
-          :style="{ color: uploadStatusColor }"
-        >{{ uploadStatusText }}</span>
-      </div>
-      <p class="upload-hint" v-html="t('store.help.pkg')"></p>
-    </section>
+    <PluginUpload v-show="storeView === 'plugins' && uploadVisible" id="plugin-upload" @uploaded="onPluginUploaded">
+      <button v-if="!auth.isAdmin" type="button" class="btn" @click="openDevPlugins">{{ t('store.dev_manage.button') }}</button>
+    </PluginUpload>
 
     <PluginCatalog v-show="storeView === 'plugins'" ref="catalog" v-model:selected="selectedPluginEntries"
-      :selectable="adminManaging" @need-login="auth.loginOpen = true" @delete="openDelete($event.entry)">
+      :selectable="adminManaging" :cover-revisions="coverRevisions" @need-login="auth.loginOpen = true" @delete="openDelete($event.entry)">
       <template #tools>
         <router-link class="rank-link" to="/plugins/rank">{{ t('rank.store_link') }} <span aria-hidden="true">↗</span></router-link>
       </template>
@@ -1405,6 +1226,9 @@ watch(
               @input="onPackPickerSearch()"
               autocomplete="off"
             />
+            <select v-model="packPickerSort" :aria-label="t('store.sort.label')" @change="packPickerLoad(1)">
+              <option v-for="sort in PACK_PICKER_SORTS" :key="sort" :value="sort">{{ t(`store.sort.${sort}`) }}</option>
+            </select>
             <span class="pack-picker-count">{{ t('store.count_suffix', { total: packPickerTotal }) }}</span>
           </div>
           <div class="pack-picker-list" v-if="!packPickerLoading">
@@ -1421,6 +1245,7 @@ watch(
                 </span>
                 <span class="pack-picker-item-cat">{{ getCategory(p.category).icon }} {{ getCategory(p.category).name }}</span>
               </span>
+              <span v-if="p.packageSizeLabel" class="pack-picker-count" :title="t('store.field.package_size')">{{ p.packageSizeLabel }}</span>
             </label>
             <div v-if="packPickerItems.length === 0" class="pack-picker-empty">{{ t('store.picker.no_more') }}</div>
           </div>
@@ -1505,100 +1330,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   display: flex;
   gap: 8px;
   flex-shrink: 0;
-}
-/* ── Upload box ────────────────────────────────── */
-:where(.plugin-store) .upload-box {
-  border: 2px dashed var(--border);
-  border-radius: 10px;
-  padding: 20px 24px;
-  margin-bottom: 20px;
-  background: var(--surface);
-  transition: border-color 0.2s;
-}
-:where(.plugin-store) .upload-box h2 {
-  margin: 0 0 12px;
-  font-size: 1rem;
-  color: var(--text-strong);
-}
-:where(.plugin-store) .drop-zone {
-  border: 2px dashed var(--border);
-  border-radius: 8px;
-  padding: 20px;
-  text-align: center;
-  cursor: pointer;
-  transition:
-    border-color 0.2s,
-    background 0.2s;
-  position: relative;
-  background: var(--bg);
-  color: var(--text-dim);
-  font-size: 0.88rem;
-}
-:where(.plugin-store) .drop-zone.dragover {
-  border-color: var(--accent);
-  background: var(--accent-tint);
-  color: var(--accent);
-}
-:where(.plugin-store) .drop-zone input[type="file"] {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  cursor: pointer;
-  width: 100%;
-  height: 100%;
-}
-:where(.plugin-store) .drop-zone-icon {
-  font-size: 2rem;
-  margin-bottom: 6px;
-}
-:where(.plugin-store) .drop-zone-label {
-  font-size: 0.88rem;
-}
-:where(.plugin-store) .drop-zone.has-file {
-  border-color: var(--accent2);
-}
-:where(.plugin-store) .drop-zone.has-file .drop-zone-label {
-  color: var(--accent2);
-}
-:where(.plugin-store) .upload-row {
-  display: flex;
-  gap: 10px;
-  align-items: stretch;
-  flex-wrap: wrap;
-}
-:where(.plugin-store) .upload-col {
-  flex: 1;
-  min-width: min(100%, 200px);
-  display: flex;
-  flex-direction: column;
-}
-:where(.plugin-store) .upload-col label {
-  font-size: 0.82rem;
-  color: var(--text-dim);
-  display: block;
-  margin-bottom: 6px;
-}
-:where(.plugin-store) .upload-col .drop-zone {
-  flex: 1;
-}
-:where(.plugin-store) .cover-preview {
-  flex: 1;
-  background: var(--bg);
-  border-radius: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 2rem;
-  overflow: hidden;
-}
-:where(.plugin-store) .cover-preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-:where(.plugin-store) #uploadStatus {
-  font-size: 0.85rem;
-  margin-top: 8px;
 }
 :where(.plugin-store) .upload-hint {
   font-size: 0.82rem;
@@ -2043,13 +1774,23 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 }
 :where(.plugin-store) .pack-picker-search {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-bottom: 8px;
 }
 :where(.plugin-store) .pack-picker-search input {
-  flex: 1;
+  flex: 1 1 150px;
   margin-bottom: 0;
+}
+:where(.plugin-store) .pack-picker-search select {
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: .85rem;
 }
 :where(.plugin-store) .pack-picker-count {
   font-size: 0.75rem;

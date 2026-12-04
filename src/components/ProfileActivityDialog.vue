@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useAuthStore } from '../stores/auth'
-import { getCategory } from '../utils/plugins'
+import { getCategory, PLUGIN_SIZE_SORTS } from '../utils/plugins'
+import { formatBytes } from '../utils/format'
 import { t } from '../i18n'
 import FixedPagination from './FixedPagination.vue'
 import PluginCover from './PluginCover.vue'
@@ -13,7 +14,7 @@ const auth = useAuthStore()
 const following = computed(() => props.kind === 'following')
 const title = computed(() => t(following.value ? 'dev.followed_users' : 'dev.favorite_plugins'))
 const search = ref('')
-const query = ref({ q: '', page: 1 })
+const query = ref({ q: '', page: 1, sort: '' })
 const loading = ref(true)
 const failed = ref(false)
 
@@ -26,13 +27,14 @@ interface ActivityItem {
   category: string | null
   branch: 'master' | 'dev' | null
   has_cover: boolean
+  archive_size?: number
 }
 
 const result = ref<{ items: ActivityItem[]; page: number; total_pages: number }>()
 
 function searchNow() {
   const q = search.value.trim()
-  if (q !== query.value.q) query.value = { q, page: 1 }
+  if (q !== query.value.q) query.value = { ...query.value, q, page: 1 }
 }
 
 watch(search, (_, __, onCleanup) => {
@@ -47,6 +49,7 @@ watch(query, async (value, _, onCleanup) => {
   failed.value = false
   try {
     const params = new URLSearchParams({ q: value.q, page: String(value.page) })
+    if (value.sort) params.set('sort', value.sort)
     const response = await fetch(`/api/profile/activity/${props.kind}?${params}`, {
       headers: auth.bearerHeaders(), signal: controller.signal, cache: 'no-store',
     })
@@ -63,10 +66,15 @@ watch(query, async (value, _, onCleanup) => {
 
 <template>
   <SiteDialog :open="true" :title="title" size="wide" @close="emit('close')">
-    <form role="search" @submit.prevent="searchNow">
+    <form class="activity-tools" role="search" @submit.prevent="searchNow">
       <input v-model="search" type="search" maxlength="100" autocomplete="off"
         :aria-label="t(following ? 'dev.search_followed_users' : 'dev.search_favorite_plugins')"
         :placeholder="t(following ? 'dev.search_followed_users' : 'dev.search_favorite_plugins')" />
+      <select v-if="!following" :value="query.sort" :aria-label="t('store.sort.label')"
+        @change="query = { q: search.trim(), page: 1, sort: ($event.target as HTMLSelectElement).value }">
+        <option value="">{{ t('store.sort.name') }}</option>
+        <option v-for="sort in PLUGIN_SIZE_SORTS" :key="sort" :value="sort">{{ t(`store.sort.${sort}`) }}</option>
+      </select>
     </form>
     <div class="activity-results" :aria-busy="loading">
       <p v-if="loading" role="status">{{ t('common.loading') }}</p>
@@ -99,6 +107,7 @@ watch(query, async (value, _, onCleanup) => {
                   <span>{{ getCategory(item.category ?? 'other').name }}</span>
                   <span v-if="item.author">@{{ item.author }}</span>
                   <span v-if="item.branch === 'dev'">{{ t('store.branch.dev') }}</span>
+                  <span v-if="item.archive_size != null">{{ formatBytes(item.archive_size) }}</span>
                 </span>
               </template>
             </span>
@@ -113,6 +122,17 @@ watch(query, async (value, _, onCleanup) => {
 </template>
 
 <style scoped>
+.activity-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.activity-tools input { flex: 1 1 150px; }
+.activity-tools select {
+  padding: 8px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: .85rem;
+}
 .activity-results { min-height: 100px; max-height: min(48dvh, 480px); overflow: auto; margin-block: 12px 0; }
 .activity-results > p { padding: 12px; color: var(--text-dim); }
 .activity-list { list-style: none; padding: 0; margin: 0; }

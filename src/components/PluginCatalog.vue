@@ -6,7 +6,7 @@ import PluginCard from './PluginCard.vue'
 import PluginActions from './PluginActions.vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
-import { CATEGORIES, getCategory, PLUGIN_SIZE_SORTS, type Plugin, type PluginBranch } from '../utils/plugins'
+import { CATEGORIES, getCategory, PLUGIN_SIZE_SORTS, pluginSortPlatform, type Plugin, type PluginBranch } from '../utils/plugins'
 
 const props = defineProps<{ author?: string; selectable?: boolean; coverRevisions?: Record<string, number> }>()
 const selected = defineModel<Set<string>>('selected', { required: true })
@@ -19,7 +19,9 @@ const sorts = ['hot', 'downloads', 'newest', ...PLUGIN_SIZE_SORTS] as const
 const branch = computed<PluginBranch>(() => route.query.branch === 'dev' ? 'dev' : 'master')
 const category = computed(() => CATEGORIES.some(c => c.slug === route.query.category) ? String(route.query.category) : '')
 const sort = computed(() => sorts.find(value => value === route.query.sort) || 'hot')
-const sortingBySize = computed(() => sort.value === 'size_asc' || sort.value === 'size_desc')
+const sortPlatform = computed(() =>
+  sort.value === 'size_asc' || sort.value === 'size_desc' ? pluginSortPlatform(route.query.platform) : undefined,
+)
 const deprecated = computed(() => route.query.deprecated === '1')
 const search = computed(() => typeof route.query.q === 'string' ? route.query.q : '')
 const page = computed(() => {
@@ -53,6 +55,7 @@ async function reload() {
   loading.value = true
   failed.value = false
   const params = new URLSearchParams({ branch: branch.value, sort: sort.value, page: String(page.value), limit: String(limit) })
+  if (sortPlatform.value) params.set('platform', sortPlatform.value)
   if (props.author) params.set('author', props.author)
   if (category.value) params.set('category', category.value)
   if (search.value) params.set('q', search.value)
@@ -93,7 +96,7 @@ function detailTo(plugin: Plugin, comments = false) {
 }
 
 watch(search, value => { draft.value = value }, { immediate: true })
-watch([pageSize, page, branch, category, sort, deprecated, search, () => props.author],
+watch([pageSize, page, branch, category, sort, sortPlatform, deprecated, search, () => props.author],
   ([limit, currentPage], [previousLimit, previousPage]) => {
     if (previousLimit && limit !== previousLimit && currentPage === previousPage) {
       const firstItem = (currentPage - 1) * previousLimit
@@ -161,7 +164,7 @@ defineExpose({ reload, items, branch })
     </template>
     <PluginCard v-for="plugin in items" :key="plugin.entry" :item="plugin" :detail-to="detailTo(plugin)"
       :revision="coverRevisions?.[plugin.entry]" :deprecated="plugin.deprecated" :selected="selected.has(plugin.entry)"
-      :show-sort-size="sortingBySize">
+      :sort-platform="sortPlatform">
       <template v-if="selectable || canDelete(plugin)" #management>
         <button v-if="canDelete(plugin)" type="button" class="btn-sm btn-danger-sm"
           :aria-label="t('common.delete') + ' ' + plugin.name" @click="emit('delete', plugin)">{{ t('common.delete') }}</button>

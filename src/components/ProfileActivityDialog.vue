@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import { getCategory, PLUGIN_SIZE_SORTS } from '../utils/plugins'
+import { getCategory, PLUGIN_SIZE_SORTS, pluginSortPlatform } from '../utils/plugins'
 import { formatBytes } from '../utils/format'
 import { t } from '../i18n'
 import FixedPagination from './FixedPagination.vue'
@@ -11,6 +12,7 @@ import SiteDialog from './SiteDialog.vue'
 const props = defineProps<{ kind: 'following' | 'favorites'; username: string }>()
 const emit = defineEmits<{ close: [] }>()
 const auth = useAuthStore()
+const route = useRoute()
 const following = computed(() => props.kind === 'following')
 const title = computed(() => t(following.value ? 'dev.followed_users' : 'dev.favorite_plugins'))
 const search = ref('')
@@ -42,14 +44,18 @@ watch(search, (_, __, onCleanup) => {
   onCleanup(() => clearTimeout(timer))
 })
 
-watch(query, async (value, _, onCleanup) => {
+const sortPlatform = computed(() => pluginSortPlatform(route.query.platform))
+watch([query, sortPlatform], async ([value, platform], _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
   loading.value = true
   failed.value = false
   try {
     const params = new URLSearchParams({ q: value.q, page: String(value.page) })
-    if (value.sort) params.set('sort', value.sort)
+    if (value.sort) {
+      params.set('sort', value.sort)
+      params.set('platform', platform)
+    }
     const response = await fetch(`/api/profile/activity/${props.kind}?${params}`, {
       headers: auth.bearerHeaders(), signal: controller.signal, cache: 'no-store',
     })

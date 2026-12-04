@@ -7,7 +7,7 @@ import PluginCover from '../components/PluginCover.vue'
 import ActivityButton from '../components/ActivityButton.vue'
 import PluginCatalog from '../components/PluginCatalog.vue'
 import PluginUpload from '../components/PluginUpload.vue'
-import { CATEGORIES, getCategory, PLUGIN_SIZE_SORTS, pluginSortSize, type Plugin } from '../utils/plugins'
+import { CATEGORIES, getCategory, PLUGIN_SIZE_SORTS, pluginSortPackage, pluginSortPlatform, type Plugin } from '../utils/plugins'
 import { pickImage } from '../utils/filePicker'
 import { dateOnly, formatBytes } from '../utils/format'
 import { useAuthStore } from '../stores/auth'
@@ -679,12 +679,14 @@ async function packPickerLoad(page: number) {
   packPickerRequest = request
   packPickerLoading.value = true
   packPickerItems.value = []
+  const platform = pluginSortPlatform(route.query.platform)
   try {
     const params = new URLSearchParams({
       page: String(page),
       limit: String(PACK_PICKER_LIMIT),
       sort: packPickerSort.value,
     })
+    if (packPickerSort.value !== 'newest') params.set('platform', platform)
     if (packPickerSearch.value.trim()) params.set('q', packPickerSearch.value.trim())
     if (packPickerCat.value) params.set('category', packPickerCat.value)
     const resp = await fetch('/plugins/list?' + params.toString(), { signal: request.signal })
@@ -692,8 +694,8 @@ async function packPickerLoad(page: number) {
       const data = await resp.json()
       if (request.signal.aborted) return
       packPickerItems.value = (data.items || []).map((plugin: Plugin) => {
-        const bytes = pluginSortSize(plugin.package_sizes)
-        return { ...plugin, packageSizeLabel: bytes == null ? '' : formatBytes(bytes) }
+        const archive = pluginSortPackage(plugin.package_sizes, platform)
+        return { ...plugin, packageSizeLabel: archive ? formatBytes(archive.bytes) : '' }
       })
       packPickerTotal.value = data.total || 0
       packPickerPage.value = page

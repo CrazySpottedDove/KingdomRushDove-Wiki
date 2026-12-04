@@ -8,15 +8,27 @@ const DOWNLOAD_PLATFORMS = [
 
 type DownloadPlatform = typeof DOWNLOAD_PLATFORMS[number][0] | 'full'
 
+const PLATFORM_LABELS = { windows: 'Windows', android: 'Android', linux: 'Linux', macos: 'macOS' } as const
+type PluginPlatform = keyof typeof PLATFORM_LABELS
+export type PluginSortPlatform = PluginPlatform | 'full'
+
 export interface PluginPackageSizes {
   full: number | null
-  platforms: Partial<Record<'windows' | 'android' | 'linux' | 'macos', number>>
+  platforms: Partial<Record<PluginPlatform, number>>
 }
 
-export function pluginSortSize(sizes?: PluginPackageSizes) {
-  if (sizes?.full != null) return sizes.full
-  const bytes = Object.values(sizes?.platforms ?? {})
-  return bytes.length ? Math.max(...bytes) : undefined
+export function pluginSortPlatform(platform: unknown): PluginSortPlatform {
+  if (typeof platform !== 'string') return 'windows'
+  const name = platform.toLowerCase()
+  return (Object.keys(PLATFORM_LABELS) as PluginPlatform[]).find(key => key === name) ?? 'full'
+}
+
+export function pluginSortPackage(sizes: PluginPackageSizes | undefined, platform: PluginSortPlatform) {
+  if (!sizes) return
+  if (platform !== 'full' && sizes.platforms[platform] != null) {
+    return { bytes: sizes.platforms[platform], label: PLATFORM_LABELS[platform] }
+  }
+  if (sizes.full != null) return { bytes: sizes.full, label: t('store.package.full') }
 }
 
 export function pluginPackages(sizes?: PluginPackageSizes) {

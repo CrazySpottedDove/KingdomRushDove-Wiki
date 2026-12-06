@@ -140,7 +140,7 @@ return {
 }
 ```
 
-For the full format, the reserved fields and the merge rules applied on update, see the [⚙️ Plugin Configuration](/wiki/plugin_guide/config) chapter.
+For field descriptions, choice buttons, groups, multilingual labels, and update merge rules, see [⚙️ Plugin Configuration](/wiki/plugin_guide/config).
 
 Inside your plugin, require the config file like this:
 

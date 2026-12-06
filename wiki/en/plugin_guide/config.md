@@ -1,6 +1,6 @@
 # Plugin Configuration
 
-This chapter covers `${entry}_config.lua`, the plugin configuration file, and its reserved fields.
+This chapter covers the format of `${entry}_config.lua`, its UI metadata, and how the game merges settings on update.
 
 ## Two kinds of config
 
@@ -34,7 +34,7 @@ return {
 
 	-- Reserved field: parameter name → display label
 	key_label_map = {
-		attack_cooldown = "Attack cooldown (s, 0.1-5)",
+		attack_cooldown = "Attack cooldown (seconds)",
 		use_damage_true = "Deal true damage",
 		damage_type = "Damage type",
 		attack_damages = "Attack damage per level",
@@ -63,18 +63,64 @@ Arrays must be **contiguous and one-dimensional**, with number, boolean or strin
 
 ## Reserved fields
 
-The three field names below are **reserved** by the game. They only describe the configuration; they are not shown in the config panel and are never read as plugin parameters:
+- `key_label_map` (optional) supplies display labels as strings or locale maps. With the basic format alone, every visible parameter needs a label here.
+- `key_order_list` (optional) gives the display order for basic entries. When supplied, a basic entry needs both a label and a place in the list. Otherwise the game sorts entries by display label. `__config_ui` can also place fields independently of this list.
+- `__config_ui` (optional) supplies field labels, descriptions, choices, ordering, and groups. Game version `2.1.2.0` supports this field.
+- `__default_config` is maintained by the game. It records the default parameter values used by Reset and by the update merge.
 
-- `key_label_map` (**required**): maps parameter names to display labels.
-  **A parameter that is not registered here does not appear in the config panel at all**, so players cannot change it. Every tunable parameter needs a matching entry here.
-  Putting the valid range straight into the label — for example `attack_cooldown = "Attack cooldown (s, 0.1-5)"` — saves players from hunting through docs.
+## Customising the panel with `__config_ui`
 
-- `key_order_list` (optional): an array of strings giving the top-to-bottom display order.
-  Without it the game sorts entries by label text. When present it wins outright, and parameters missing from the list are not shown (even if they are registered in `key_label_map`).
-  With only a handful of parameters you can omit it and let the game sort for you.
+Put `__config_ui` in the same Lua table as the parameter values. This example places the toggle at the top and puts the damage type and damage per level under the Combat and Stats filters.
 
-- `__default_config` (**reserved, do not write it by hand**): a snapshot of default values that the game writes on first read.
-  The plugin manager uses it to tell "values the player changed" apart from "defaults the author wrote", and therefore which values to keep and which to follow the new version when a plugin updates. Writing it yourself corrupts that decision; let the game maintain it.
+```lua
+-- ${entry}_config.lua
+return {
+	use_damage_true = false,
+	damage_type = "physical",
+	attack_damages = { 50, 100, 150 },
+
+	__config_ui = {
+		fields = {
+			use_damage_true = {
+				label = { ["zh-Hans"] = "造成真实伤害", en = "Deal true damage" },
+			},
+			damage_type = {
+				label = { ["zh-Hans"] = "伤害类型", en = "Damage type" },
+				description = {
+					["zh-Hans"] = "设置普攻使用的伤害类型。",
+					en = "Sets the damage type for basic attacks.",
+				},
+				choices = {
+					{ value = "physical", label = { ["zh-Hans"] = "物理", en = "Physical" } },
+					{ value = "magical", label = { ["zh-Hans"] = "魔法", en = "Magical" } },
+				},
+			},
+			attack_damages = {
+				label = { ["zh-Hans"] = "普攻各级伤害", en = "Attack damage per level" },
+			},
+		},
+		order = { "use_damage_true", { group = "combat_settings" } },
+		groups = {
+			combat_settings = {
+				{ title = { ["zh-Hans"] = "战斗", en = "Combat" }, keys = { "damage_type" } },
+				{ title = { ["zh-Hans"] = "数值", en = "Stats" }, keys = { "attack_damages" } },
+			},
+		},
+	},
+}
+```
+
+| Field | Behaviour |
+|-------|-----------|
+| `fields.<key>.label` | Display label. Takes precedence over `key_label_map`. With both labels omitted, fields registered in `fields`, `order`, or `groups` display the parameter name. |
+| `fields.<key>.description` | Text shown below the label. For numeric inputs, use it to tell players the recommended range. Input handling stays the same. |
+| `fields.<key>.choices` | Shows choice buttons for a `number` or `string` parameter. Use raw values such as `{ 1, 2, 3 }` or entries shaped like `{ value = ..., label = ... }`. Match the choice values to the parameter type. The game saves the selected `value`. If the current value has been removed from the list, the panel adds it as an extra choice so the player can still switch to a new option. |
+| `order` | An array of parameter names and `{ group = "group_id" }` entries, in display order. Remaining ordinary entries follow `key_order_list` if supplied, or display-label order otherwise. |
+| `groups.<group_id>` | An array of categories, each shaped like `{ title = ..., keys = { ... } }`. The panel adds an All filter and uses the category titles as filter buttons. A field may belong to several categories and appears once under All. A grouped field is placed by its group even if it also appears in `order`. |
+
+Groups placed in `order` preserve the declared category and `keys` order. Other named groups appear after the ordinary entries, sorted by group ID, with their categories and fields sorted by display title and label. You can also put `{ keys = { ... } }` directly in the array part of `groups` to place those fields after the explicit `order` entries, without category buttons.
+
+All labels, descriptions, choice captions, and category titles accept strings or locale maps. For a locale map, the game tries the current locale, then the default locale (`zh-Hans`), then the alphabetically first locale key. To support older game versions, you can keep a string-based `key_label_map` and a `key_order_list` alongside the new metadata.
 
 ## Reading the config inside your plugin
 
@@ -99,11 +145,12 @@ After a player has customised the configuration, a plugin update will **not** wi
 - Fields the player never touched (still equal to the old defaults) take the new version's defaults.
 - Fields the player added locally, but which the new version lacks, are kept.
 - Fields newly added by the new version are merged in.
+- `__config_ui` follows the new plugin version. If the new package omits it, the old definition is removed.
 - Deciding whether a player "changed" a field relies on `__default_config`; for older plugins without that record the game falls back to "keep local values, only add new fields".
 
 ## Conventions and gotchas
 
 - Put **only player-facing tunables** in the configuration file. Implementation constants — tier thresholds, special-case name lists, size caps — belong at the top of your plugin module, not in the player's face.
-- Use `snake_case` names and keep `key_label_map` in sync with them; forget a label and the parameter simply disappears.
-- If a field's type changes (say from a number to an array), the old value is replaced by the new default.
-- Configuration edits are only written to disk when "Apply" is pressed in the plugin manager; that is also when the game calls the plugin's `on_config_change`. See [🔥 Hot Reload](/wiki/plugin_guide/hot_reload).
+- Use `snake_case` names. A field referenced by `fields`, `order`, or `groups` needs a value in the configuration table. A toggle can have the value `false`.
+- Keep parameter types stable where possible. Upgrades may retain a player-edited value in its previous type, so account for previously published formats when reading the configuration.
+- Apply in the config panel stages the edits. Apply in the plugin manager writes them to disk and processes the change under the hot-reload rules. See [🔥 Hot Reload](/wiki/plugin_guide/hot_reload).

@@ -2,7 +2,6 @@
 import { ref, computed, nextTick, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n'
-import FixedPagination from '../components/FixedPagination.vue'
 
 interface Commit {
   hash: string
@@ -11,27 +10,50 @@ interface Commit {
   message: string
 }
 
+interface Version {
+  id: string
+  commits: Commit[]
+}
+
 const route = useRoute()
 const router = useRouter()
 const branches = ['master', 'dev'] as const
 type Branch = typeof branches[number]
 const branch = computed<Branch>(() => route.query.branch === 'dev' ? 'dev' : 'master')
-const page = computed(() => {
+const legacyPage = computed(() => {
   const value = Number(route.query.page)
-  return Number.isSafeInteger(value) && value > 0 ? value : 1
+  return Number.isSafeInteger(value) && value > 1 ? value : undefined
 })
-const historyQuery = computed(() => ({
-  branch: branch.value === 'dev' ? 'dev' : undefined,
-  page: page.value > 1 ? String(page.value) : undefined,
-}))
 const showDiff = computed(() => route.name === 'historyDiff')
-const PER_PAGE = 30
-const list = ref<Commit[]>([])
-const totalPages = ref(1)
+const versions = ref<Version[]>([])
+const pageVersion = ref<string | null>(null)
 const loading = ref(true)
 const failed = ref(false)
 const listRegion = ref<HTMLElement | null>(null)
-const commitMessage = computed(() => list.value.find((commit) => commit.hash === route.params.hash)?.message)
+const versionRegion = ref<HTMLElement | null>(null)
+const diffVersion = computed(() => versions.value.find((version) =>
+  version.commits.some((commit) => commit.hash === route.params.hash),
+))
+const selected = computed(() =>
+  versions.value.find((version) => version.id === route.query.version)
+  ?? diffVersion.value
+  ?? versions.value.find((version) => version.id === pageVersion.value)
+  ?? versions.value[0],
+)
+const nextVersion = computed(() => {
+  const index = versions.value.findIndex((version) => version === selected.value)
+  return index > 0 ? versions.value[index - 1] : undefined
+})
+const commitMessage = computed(() => diffVersion.value?.commits.find((commit) => commit.hash === route.params.hash)?.message)
+const returnVersion = computed(() =>
+  diffVersion.value && !route.query.version && diffVersion.value.id !== pageVersion.value
+    ? diffVersion.value.id
+    : undefined,
+)
+const entries = computed(() => selected.value?.commits.map((commit) => {
+  const [, prefix, kind, message] = commit.message.match(/^(([a-z][\w-]*)(?:\([^)]*\))?!?):\s+(.+)$/i) ?? []
+  return { ...commit, prefix, kind: kind?.toLowerCase(), message: message ?? commit.message }
+}) ?? [])
 let pendingLoad: AbortController | undefined
 let listScrollTop = 0
 
@@ -43,17 +65,16 @@ async function load() {
   failed.value = false
   listScrollTop = 0
   listRegion.value?.scrollTo(0, 0)
+  versionRegion.value?.scrollTo(0, 0)
   try {
-    const res = await fetch(`/commits_history?branch=${branch.value}&page=${page.value}&per_page=${PER_PAGE}`, { signal: request.signal })
-    if (!res.ok) throw new Error(String(res.status))
-    const result = await res.json()
+    const query = new URLSearchParams({ branch: branch.value, group: 'version' })
+    if (legacyPage.value) query.set('page', String(legacyPage.value))
+    const response = await fetch(`/commits_history?${query}`, { signal: request.signal })
+    if (!response.ok) throw new Error(String(response.status))
+    const result: { versions: Version[]; page_version: string | null } = await response.json()
     if (request.signal.aborted) return
-    totalPages.value = result.total_pages
-    if (page.value > totalPages.value) {
-      goTo(totalPages.value)
-      return
-    }
-    list.value = result.commits
+    versions.value = result.versions
+    pageVersion.value = result.page_version
   } catch {
     if (!request.signal.aborted) failed.value = true
   } finally {
@@ -64,25 +85,30 @@ async function load() {
   }
 }
 
-function goTo(n: number) {
-  if (!Number.isInteger(n) || n < 1 || n > totalPages.value || n === page.value) return
-  router.replace({
-    name: showDiff.value ? 'historyDiff' : 'history',
-    params: route.params,
-    query: { ...historyQuery.value, page: n > 1 ? String(n) : undefined },
-  })
+function selectVersion(id: string) {
+  if (id === selected.value?.id) return
+  listRegion.value?.scrollTo(0, 0)
+  listScrollTop = 0
+  router.replace({ name: 'history', query: {
+    ...route.query,
+    page: undefined,
+    version: id === versions.value[0]?.id ? undefined : id,
+  } })
 }
 
 function switchBranch(next: Branch) {
   if (next === branch.value) return
-  router.replace({ name: 'history', query: { branch: next === 'dev' ? next : undefined } })
+  versions.value = []
+  pageVersion.value = null
+  router.replace({ name: 'history', query: {
+    ...route.query,
+    branch: next === 'dev' ? next : undefined,
+    version: undefined,
+    page: undefined,
+  } })
 }
 
-watch([branch, page], ([next], [previous]) => {
-  if (next !== previous) totalPages.value = 1
-  load()
-}, { immediate: true })
-
+watch([branch, legacyPage], load, { immediate: true })
 watch(() => route.params.hash, (hash, previousHash) => {
   const region = listRegion.value
   if (!region) return
@@ -107,33 +133,67 @@ onUnmounted(() => pendingLoad?.abort())
       </div>
     </header>
 
-    <section ref="listRegion" class="history-list" :aria-label="t('nav.history')" :aria-busy="loading" tabindex="0">
-      <div v-if="loading" class="status" role="status">{{ t('common.loading') }}</div>
-      <div v-else-if="failed" class="load-error" role="alert">
-        {{ t('common.load_failed') }}
-        <button class="btn" @click="load">{{ t('common.retry') }}</button>
-      </div>
-      <div v-else-if="!list.length" class="status">{{ t('history.empty') }}</div>
-      <ul v-else class="commit-list">
-        <li v-for="commit in list" :key="commit.hash">
-          <RouterLink class="commit" :data-commit="commit.hash"
-            :to="{ name: 'historyDiff', params: { hash: commit.hash }, query: historyQuery }">
-            <span class="commit-msg">{{ commit.message || t('history.no_message') }}</span>
-            <span class="commit-meta">
-              <span>{{ commit.author }}</span>
-              <span>{{ commit.date }}</span>
-              <code class="commit-hash">{{ commit.hash.slice(0, 8) }}</code>
-            </span>
-            <span class="diff-label" aria-hidden="true">diff <span>›</span></span>
-          </RouterLink>
-        </li>
-      </ul>
-    </section>
+    <div v-if="loading" class="status" role="status">{{ t('common.loading') }}</div>
+    <div v-else-if="failed" class="status load-error" role="alert">
+      {{ t('common.load_failed') }}
+      <button class="btn" type="button" @click="load">{{ t('common.retry') }}</button>
+    </div>
+    <div v-else-if="!selected" class="status">{{ t('history.empty') }}</div>
+    <div v-else class="history-layout">
+      <nav ref="versionRegion" class="version-list" :aria-label="t('history.version')">
+        <button v-for="(version, index) in versions" :key="version.id" class="version-card"
+          type="button" :aria-current="selected === version ? 'true' : undefined" @click="selectVersion(version.id)">
+          <strong>{{ version.id === 'unversioned' ? t('history.unversioned') : `v${version.id}` }}</strong>
+          <span v-if="index === 0 && version.id !== 'unversioned'" class="version-latest">{{ t('history.latest') }}</span>
+          <span class="version-meta">
+            <time :datetime="version.commits[0].date">{{ version.commits[0].date }}</time>
+            <span>{{ t('history.count', { count: version.commits.length }) }}</span>
+          </span>
+        </button>
+      </nav>
+      <label class="version-picker">
+        {{ t('history.version') }}
+        <select :value="selected.id" @change="selectVersion(($event.target as HTMLSelectElement).value)">
+          <option v-for="version in versions" :key="version.id" :value="version.id">
+            {{ version.id === 'unversioned' ? t('history.unversioned') : `v${version.id}` }}
+          </option>
+        </select>
+      </label>
 
-    <FixedPagination :page="page" :total-pages="totalPages" :label="t('history.pagination')" @update:page="goTo" />
-
+      <section class="version-detail" aria-labelledby="history-version-title">
+        <header class="version-heading">
+          <h2 id="history-version-title">
+            {{ selected.id === 'unversioned' ? t('history.unversioned') : `v${selected.id}` }}
+            <template v-if="nextVersion && selected.id !== 'unversioned'"> → v{{ nextVersion.id }}</template>
+          </h2>
+          <div class="version-meta">
+            <time :datetime="selected.commits[0].date">{{ selected.commits[0].date }}</time>
+            <span>{{ t('history.count', { count: selected.commits.length }) }}</span>
+          </div>
+        </header>
+        <div ref="listRegion" class="history-list" role="region" :aria-label="t('history.changes')" tabindex="0">
+          <ul class="commit-list">
+            <li v-for="commit in entries" :key="commit.hash">
+              <RouterLink class="commit" :data-commit="commit.hash"
+                :to="{ name: 'historyDiff', params: { hash: commit.hash }, query: route.query }">
+                <span class="commit-summary">
+                  <span v-if="commit.prefix" class="commit-kind" :class="`kind-${commit.kind}`">{{ commit.prefix }}</span>
+                  <span>{{ commit.message || t('history.no_message') }}</span>
+                </span>
+                <span class="commit-meta">
+                  <time :datetime="commit.date">{{ commit.date }}</time>
+                  <span>{{ commit.author }}</span>
+                  <code class="commit-hash" :title="commit.hash">{{ commit.hash.slice(0, 8) }}</code>
+                </span>
+                <span class="diff-label">diff ›</span>
+              </RouterLink>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </div>
   </main>
-  <RouterView :message="commitMessage" />
+  <RouterView :message="commitMessage" :return-version="returnVersion" />
 </template>
 
 <style scoped>
@@ -145,74 +205,141 @@ onUnmounted(() => pendingLoad?.abort())
 }
 
 .history-page {
-  width: min(100%, 1680px);
+  width: min(100%, 85rem);
   min-width: 0;
   margin-inline: auto;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  padding: 0 clamp(.5rem, 2vw, 1.25rem) max(.75rem, env(safe-area-inset-bottom));
 }
 .history-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: .75rem;
   margin: 0;
-  padding: clamp(10px, 2.3vh, 24px) 8px;
+  padding: clamp(.65rem, 2.3vh, 1.5rem) 0;
 }
 .history-heading h1 { font-size: clamp(1.25rem, 3vw, 1.9rem); margin: 0; }
-.branch-picker { display: flex; gap: 4px; }
+.branch-picker { display: flex; gap: .25rem; }
 .branch-picker .btn[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); }
 
-.history-list { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 8px; padding-inline-end: max(8px, var(--scrollbar-overlay-inset)); }
-.commit-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.commit-list li { margin: 0; min-width: 0; }
-.commit {
-  width: 100%;
+.history-layout {
+  --history-gap: clamp(.5rem, 1.5vw, 1rem);
+  display: grid;
+  grid-template-columns: min(30%, 18rem) minmax(0, 1fr);
+  gap: var(--history-gap);
+  min-height: 0;
+}
+.version-list, .history-list { overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.version-list { padding-inline-end: max(.25rem, var(--scrollbar-overlay-inset)); }
+.version-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 4px 16px;
+  gap: .2rem .5rem;
+  width: 100%;
+  margin-bottom: .4rem;
+  padding: .55rem .75rem;
   text-align: start;
   font: inherit;
-  color: var(--text);
+  color: var(--text-strong);
+  background: var(--surface);
+  border: 1px solid transparent;
+  border-radius: .5rem;
   cursor: pointer;
+}
+.version-card[aria-current="true"] { background: var(--accent-tint); border-color: var(--accent); }
+.version-card[aria-current="true"] strong, .version-latest { color: var(--accent); }
+.version-latest { font-size: .8rem; }
+.version-card .version-meta { grid-column: 1 / -1; }
+.version-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 .4rem;
+  color: var(--text-dim);
+  font-size: .8rem;
+}
+.version-picker { display: none; }
+
+.version-detail {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 10px 14px;
-  transition: background .18s ease, border-color .18s ease, transform .18s ease;
+  border-radius: .75rem;
+  min-height: 0;
+  min-width: 0;
+  padding: var(--history-gap);
 }
-.commit-msg { color: var(--text-strong); font-weight: 600; overflow-wrap: anywhere; }
+.version-heading {
+  margin: 0 0 .4rem;
+  padding: 0 0 .5rem;
+  border-bottom: 1px solid var(--border);
+}
+.version-heading h2 { margin: 0 0 .2rem; font-size: 1.2rem; color: var(--accent); }
+.history-list { padding-inline-end: max(.25rem, var(--scrollbar-overlay-inset)); }
+.commit-list { margin: 0; padding: 0; list-style: none; display: grid; gap: .4rem; }
+.commit-list li { margin: 0; min-width: 0; }
+.commit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .3rem .75rem;
+  padding: .55rem .7rem;
+  color: var(--text-strong);
+  background: var(--surface-striped);
+  border: 1px solid transparent;
+  border-radius: .45rem;
+}
 .commit:hover { text-decoration: none; }
-.commit-meta { grid-column: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: .8rem; color: var(--text-dim); overflow-wrap: anywhere; }
-.commit-hash {
-  font-family: "Fira Code", Consolas, monospace;
+.commit-summary {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: start;
+  gap: .45rem;
+  overflow-wrap: anywhere;
+}
+.commit-kind {
+  flex-shrink: 0;
+  max-width: 40%;
+  padding: .05rem .35rem;
+  border-radius: .3rem;
+  background: var(--border);
+  color: var(--text);
   font-size: .8rem;
-  background: var(--code-bg);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0 6px;
-  color: var(--accent);
+  font-weight: 700;
 }
-.diff-label { grid-column: 2; grid-row: 1 / span 2; color: var(--accent); font-size: .8rem; white-space: nowrap; }
-.diff-label span { display: inline-block; transition: transform .18s ease; }
-.commit:focus-visible,
-.history-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.kind-feat { background: var(--success-tint); color: var(--accent2); }
+.kind-fix { background: var(--accent-tint); color: var(--accent); }
+.kind-balance { background: var(--warn-tint); color: var(--warn); }
+.kind-perf { background: color-mix(in srgb, var(--text-strong) 12%, var(--surface)); color: var(--code-inline); }
+.commit-meta { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 0 .6rem; color: var(--text-dim); font-size: .8rem; overflow-wrap: anywhere; }
+.commit-hash, .diff-label { color: var(--accent); white-space: nowrap; font-size: .8rem; }
+.commit:focus-visible, .version-card:focus-visible, .history-list:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (hover: hover) {
-  .commit:hover { background: var(--surface-hover); border-color: var(--accent); transform: translateY(-2px); }
-  .commit:hover .diff-label span { transform: translateX(2px); }
-}
-@media (min-width: 920px) {
-  .commit-list { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 10px; }
-  .commit { min-height: 84px; height: 100%; align-content: center; padding: 12px 16px; }
+  .commit:hover, .version-card:hover { border-color: var(--accent); }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .commit, .commit:hover, .diff-label span, .commit:hover .diff-label span { transition: none; transform: none; }
+@media (max-width: 42rem) {
+  .history-layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .version-list { display: none; }
+  .version-picker { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .version-picker select {
+    flex: 1;
+    min-width: 0;
+    padding: .45rem .55rem;
+    font: inherit;
+    color: var(--text-strong);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: .4rem;
+  }
+  .history-list { padding-inline-end: 0; }
+  .commit-meta { justify-content: flex-start; }
 }
 
-.status { color: var(--text-dim); padding: 12px 0; }
+.status { color: var(--text-dim); padding: .75rem 0; }
 .load-error { color: var(--danger); }
-.load-error .btn { margin-inline-start: 6px; }
+.load-error .btn { margin-inline-start: .4rem; }
 </style>

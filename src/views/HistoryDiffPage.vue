@@ -4,14 +4,17 @@ import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n'
 import CommitDiffPreview from './CommitDiffPreview.vue'
 
-defineProps<{ message?: string }>()
+const props = defineProps<{ message?: string; returnVersion?: string }>()
 
 const route = useRoute()
 const router = useRouter()
 const hash = computed(() => String(route.params.hash))
 const branch = computed(() => route.query.branch === 'dev' ? 'dev' : 'master')
 const diffUrl = computed(() => `/commits_history/${encodeURIComponent(hash.value)}/diff?branch=${branch.value}`)
-const historyLink = computed(() => ({ name: 'history', query: route.query }))
+const historyLink = computed(() => ({
+  name: 'history',
+  query: props.returnVersion ? { ...route.query, version: props.returnVersion } : route.query,
+}))
 const heading = ref<HTMLHeadingElement | null>(null)
 const diff = ref<{ diff: string; truncated: boolean } | null>(null)
 const failed = ref(false)

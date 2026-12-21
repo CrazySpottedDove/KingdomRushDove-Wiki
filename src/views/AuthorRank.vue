@@ -15,6 +15,7 @@ interface Author {
   display_name?: string
   avatar_filename?: string
   banner_filename?: string
+  signature?: string
   bio?: string
   level: number
   count: number
@@ -82,7 +83,7 @@ watch([category, search, page, pageSize, sort, retry], async (_, __, cleanup) =>
       await update({ page: data.page > 1 ? String(data.page) : undefined })
       return
     }
-    for (const author of data.items) author.bio = summary(author)
+    for (const author of data.items) author.bio = author.signature?.trim() || summary(author)
     result.value = data
   } catch {
     if (!request.signal.aborted) failed.value = true

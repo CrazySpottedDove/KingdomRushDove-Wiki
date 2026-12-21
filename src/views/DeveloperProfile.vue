@@ -24,6 +24,7 @@ interface DevData {
   avatar_filename?: string
   banner_filename?: string
   donation_filename?: string
+  signature?: string
   bio_md?: string
   level: number
   score: number
@@ -108,6 +109,48 @@ const socialLinksEntries = computed<[string, string][]>(() => {
     : raw as Record<string, string>
   return Object.entries(obj)
 })
+
+const signatureDraft = ref('')
+const signatureLength = computed(() => Array.from(signatureDraft.value.trim()).length)
+const signatureOpen = ref(false)
+const signatureError = ref('')
+const savingSignature = ref(false)
+
+watch([targetUser, () => auth.userAuth?.token], () => {
+  signatureOpen.value = false
+  savingSignature.value = false
+})
+
+function editSignature() {
+  signatureDraft.value = devData.value?.signature || ''
+  signatureError.value = ''
+  signatureOpen.value = true
+}
+
+async function saveSignature() {
+  if (!isOwnProfile.value || savingSignature.value || signatureLength.value > 80) return
+  const username = targetUser.value
+  const signature = signatureDraft.value.trim()
+  const session = auth.userAuth
+  savingSignature.value = true
+  signatureError.value = ''
+  try {
+    const resp = await fetch('/api/users/' + encodeURIComponent(username) + '/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...auth.bearerHeaders() },
+      body: JSON.stringify({ bio: signature }),
+    })
+    if (!resp.ok) throw new Error(await resp.text())
+    if (session !== auth.userAuth || targetUser.value !== username) return
+    if (devData.value) devData.value.signature = signature
+    signatureOpen.value = false
+  } catch (error) {
+    if (session === auth.userAuth && targetUser.value === username)
+      signatureError.value = t('common.network_error_detail', { error: String(error) })
+  } finally {
+    if (session === auth.userAuth && targetUser.value === username) savingSignature.value = false
+  }
+}
 
 async function startBioEdit() {
   editingBio.value = true
@@ -324,6 +367,12 @@ watch(targetUser, (_, __, onCleanup) => {
           <div class="profile-info">
             <h1 class="profile-display-name">{{ devData.display_name || devData.username }}</h1>
             <div v-if="devData.display_name && devData.display_name !== devData.username" class="profile-username">@{{ devData.username }}</div>
+            <div v-if="devData.signature || isOwnProfile" class="signature">
+              <span v-if="devData.signature">{{ devData.signature }}</span>
+              <button v-if="isOwnProfile" type="button" @click="editSignature">
+                {{ t(devData.signature ? 'dev.edit_signature' : 'dev.add_signature') }}
+              </button>
+            </div>
           </div>
           <div class="profile-actions">
             <button v-if="auth.userAuth && !isOwnProfile" type="button" class="btn btn-follow-dev"
@@ -451,6 +500,22 @@ watch(targetUser, (_, __, onCleanup) => {
     <ProfileActivityDialog v-if="isOwnProfile && profileList" :key="profileList"
       :kind="profileList" :username="targetUser" @close="profileList = null" />
 
+    <SiteDialog v-if="isOwnProfile" :open="signatureOpen" :title="t('dev.signature')" @close="!savingSignature && (signatureOpen = false)">
+      <form class="signature-form" @submit.prevent="saveSignature">
+        <input v-model="signatureDraft" type="text" autofocus :disabled="savingSignature"
+          :aria-label="t('dev.signature')" aria-describedby="signature-hint" :aria-invalid="signatureLength > 80" />
+        <p id="signature-hint">{{ t('dev.signature_hint') }}</p>
+        <p v-if="signatureError" role="alert">{{ signatureError }}</p>
+        <div class="bio-actions">
+          <span role="status">{{ signatureLength }} / 80</span>
+          <button class="btn" type="button" :disabled="savingSignature" @click="signatureOpen = false">{{ t('common.cancel') }}</button>
+          <button class="btn btn-primary" type="submit" :disabled="savingSignature || signatureLength > 80">
+            {{ t(savingSignature ? 'dev.saving' : 'common.save') }}
+          </button>
+        </div>
+      </form>
+    </SiteDialog>
+
     <SiteDialog :open="showDonation" :title="'💖 ' + t('dev.donation_title')" class="donation-modal"
       @close="showDonation = false">
       <img v-if="showDonation && devData?.donation_filename" :src="donationCodeUrl() + '?t=' + devData.donation_filename" :alt="t('dev.donation_alt')" />
@@ -520,6 +585,13 @@ button.profile-avatar { cursor: pointer; }
 .profile-info { flex: 1; min-width: min(100%, 90px); }
 .profile-display-name { margin: 0; line-height: 1.15; overflow-wrap: anywhere; font-size: clamp(1.2rem, 3vw, 1.6rem); color: var(--text-strong); }
 .profile-username { font-size: .85rem; color: var(--text-dim); overflow-wrap: anywhere; }
+.signature { margin-top: 4px; font-size: .87rem; overflow-wrap: anywhere; }
+.signature button { padding: 2px 0; background: none; border: 0; color: var(--accent); font-size: .82rem; cursor: pointer; }
+.signature button:hover { text-decoration: underline; }
+.signature span + button { margin-inline-start: 8px; }
+.signature-form input { width: 100%; padding: 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-inset); color: var(--text); font: inherit; }
+.signature-form p { margin: 8px 0; color: var(--text-dim); font-size: .84rem; }
+.signature-form input[aria-invalid="true"] { border-color: var(--danger, #e65b54); }
 .profile-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .profile-tab { display: inline-flex; align-items: center; gap: 5px; }
 .message-count { border-radius: 999px; background: var(--accent-tint); color: var(--accent); font-size: .75rem; font-weight: 700; padding-inline: 5px; }

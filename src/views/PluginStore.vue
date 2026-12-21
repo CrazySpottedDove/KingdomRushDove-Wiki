@@ -1043,6 +1043,7 @@ watch(
     <PluginCatalog v-show="storeView === 'plugins'" ref="catalog" v-model:selected="selectedPluginEntries"
       :selectable="adminManaging" :cover-revisions="coverRevisions" @need-login="auth.loginOpen = true" @delete="openDelete($event.entry)">
       <template #tools>
+        <router-link class="rank-link" :to="{ name: 'authorRank', query: { category: route.query.category } }">{{ t('authors.title') }} <span aria-hidden="true">↗</span></router-link>
         <router-link class="rank-link" to="/plugins/rank">{{ t('rank.store_link') }} <span aria-hidden="true">↗</span></router-link>
       </template>
       <template #filters>

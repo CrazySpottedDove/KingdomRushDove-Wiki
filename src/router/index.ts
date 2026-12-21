@@ -21,6 +21,11 @@ const router = createRouter({
       component: () => import('../views/PluginRank.vue'),
     },
     {
+      path: '/plugins/authors',
+      name: 'authorRank',
+      component: () => import('../views/AuthorRank.vue'),
+    },
+    {
       path: '/plugins/detail/:entry',
       name: 'pluginDetail',
       component: () => import('../views/PluginDetail.vue'),

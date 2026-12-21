@@ -206,6 +206,7 @@ async function lookup(entry: string) {
   <main class="rank-page">
     <header class="rank-header">
       <h1>📈 {{ t('rank.title') }}</h1>
+      <RouterLink class="btn" :to="{ name: 'authorRank', query: { category: category || undefined } }">{{ t('authors.title') }}</RouterLink>
       <div class="window-picker">
         <span class="window-label">{{ t('rank.window') }}</span>
         <button

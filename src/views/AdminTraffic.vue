@@ -68,6 +68,8 @@ const interfaceDescriptions: Record<string, MessageKey> = {
   '/plugins/download_patch': 'traffic.route./plugins/download_patch',
   '/plugins/download_rank': 'traffic.route./plugins/download_rank',
   '/plugins/download_trend': 'traffic.route./plugins/download_trend',
+  '/plugins/authors': 'traffic.route./plugins/authors',
+  '/plugins/author_rank': 'traffic.route./plugins/author_rank',
   '/plugins/rank': 'traffic.route./plugins/rank',
   '/plugins/hash_check': 'traffic.route./plugins/hash_check',
   '/plugins/entries': 'traffic.route./plugins/entries',

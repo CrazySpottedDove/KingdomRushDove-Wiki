@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
+import CategoryFilter from './CategoryFilter.vue'
 import CatalogLayout from './CatalogLayout.vue'
 import PluginCard from './PluginCard.vue'
 import PluginActions from './PluginActions.vue'
@@ -140,12 +141,7 @@ defineExpose({ reload, items, branch })
           {{ t(`store.branch.${option}` as const) }}
         </button>
       </div>
-      <div class="sidebar-group sidebar-group-columns" role="group" :aria-label="t('dev.field.category')">
-        <button v-for="option in CATEGORIES" :key="option.slug" type="button" class="btn sidebar-option sidebar-option-flat"
-          :aria-pressed="category === option.slug" @click="update({ category: option.slug || undefined })">
-          {{ option.icon }} {{ option.name }}
-        </button>
-      </div>
+      <CategoryFilter :category="category" @change="update({ category: $event || undefined })" />
       <label class="deprecated-filter">
         <input type="checkbox" :checked="deprecated" @change="update({ deprecated: deprecated ? undefined : '1' })" />
         {{ t('store.filter.deprecated') }}

@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import StoreShell from '../components/StoreShell.vue'
+import CategoryFilter from '../components/CategoryFilter.vue'
+
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { t } from '../i18n'
-import { CATEGORIES } from '../utils/plugins'
+import { CATEGORIES, getCategory } from '../utils/plugins'
 import BarChart from '../components/BarChart.vue'
-import FixedPagination from '../components/FixedPagination.vue'
+import CatalogLayout from '../components/CatalogLayout.vue'
 import SiteDialog from '../components/SiteDialog.vue'
 
 interface RankItem {
@@ -47,7 +50,7 @@ const items = ref<RankItem[]>([])
 const loading = ref(false)
 const failed = ref(false)
 const tableWrap = ref<HTMLElement>()
-const compactViewport = window.matchMedia('(max-width: 860px), (max-height: 880px)')
+const compactViewport = window.matchMedia('(max-width: 1120px), (max-height: 640px)')
 const compact = ref(compactViewport.matches)
 const insightsOpen = ref(false)
 let rankRequest: AbortController | undefined
@@ -203,174 +206,120 @@ async function lookup(entry: string) {
 </script>
 
 <template>
-  <main class="rank-page">
-    <header class="rank-header">
-      <h1>📈 {{ t('rank.title') }}</h1>
-      <RouterLink class="btn" :to="{ name: 'authorRank', query: { category: category || undefined } }">{{ t('authors.title') }}</RouterLink>
-      <div class="window-picker">
-        <span class="window-label">{{ t('rank.window') }}</span>
-        <button
-          v-for="d in DAY_OPTIONS"
-          :key="d"
-          type="button" class="btn sidebar-option"
-          :aria-pressed="d === days"
-          @click="setDays(d)"
-        >
-          {{ t('rank.days', { n: d }) }}
-        </button>
-      </div>
-      <button v-if="compact" type="button" class="btn" aria-haspopup="dialog" @click="insightsOpen = true">
-        {{ t('rank.insights') }}
-      </button>
-    </header>
-
-    <div class="rank-body" :class="{ 'rank-body-compact': compact }">
-      <form class="rank-filters" role="search" :aria-label="t('rank.title')" @submit.prevent="applyFilters()">
+  <StoreShell>
+    <CatalogLayout :page="page" :total-pages="totalPages" :busy="loading" :list-label="t('rank.title')"
+      :pagination-label="t('rank.pagination')" :filter-summary="getCategory(category).name" @update:page="setPage">
+      <template #tools>
         <input v-model="filterDraft" type="search" autocomplete="off"
           :placeholder="t('store.catalog.search')" :aria-label="t('store.search_placeholder')"
-          @input="scheduleSearch" />
-        <select class="btn" :value="category" :aria-label="t('dev.field.category')"
-          @change="applyFilters(($event.target as HTMLSelectElement).value)">
-          <option v-for="option in CATEGORIES" :key="option.slug" :value="option.slug">
-            {{ option.slug ? option.name : t('rank.all_categories') }}
-          </option>
+          @input="scheduleSearch" @keydown.enter.prevent="applyFilters()" />
+        <select class="catalog-sort" :value="days" :aria-label="t('rank.window')"
+          @change="setDays(Number(($event.target as HTMLSelectElement).value))">
+          <option v-for="d in DAY_OPTIONS" :key="d" :value="d">{{ t('rank.period', { n: d }) }}</option>
         </select>
-      </form>
-      <component :is="compact ? SiteDialog : 'aside'" class="rank-insights-panel"
-        v-bind="compact ? { open: insightsOpen, title: t('rank.insights'), size: 'wide' } : {}"
-        @close="insightsOpen = false">
-        <div class="rank-insights">
-          <BarChart v-if="topBarItems.length"
-            :items="topBarItems" :title="t('rank.chart.title')" />
-          <section class="rank-query">
-            <h2>{{ t('rank.query.title') }}</h2>
-            <div class="query-row">
-              <input
-                ref="queryInput"
-                type="search"
-                v-model="keyword"
-                :placeholder="t('rank.query.placeholder')"
-                :aria-label="t('rank.query.placeholder')"
-                autocomplete="off"
-                @keyup.enter="search()"
-              />
-              <button type="button" class="btn btn-primary" @click="search()">{{ t('rank.query.button') }}</button>
+        <button v-if="compact" type="button" class="btn insights-btn" aria-haspopup="dialog" @click="insightsOpen = true">
+          {{ t('rank.insights') }}
+        </button>
+      </template>
+      <template #filters>
+        <CategoryFilter :category="category" @change="applyFilters" />
+      </template>
+      <template #list>
+        <div class="rank-body" :class="{ 'rank-body-compact': compact }">
+          <component :is="compact ? SiteDialog : 'aside'" class="rank-insights-panel"
+            v-bind="compact ? { open: insightsOpen, title: t('rank.insights'), size: 'wide' } : {}"
+            @close="insightsOpen = false">
+            <div class="rank-insights">
+              <BarChart v-if="topBarItems.length"
+                :items="topBarItems" :title="t('rank.chart.title')" />
+              <section class="rank-query">
+                <h2>{{ t('rank.query.title') }}</h2>
+                <div class="query-row">
+                  <input
+                    ref="queryInput"
+                    type="search"
+                    v-model="keyword"
+                    :placeholder="t('rank.query.placeholder')"
+                    :aria-label="t('rank.query.placeholder')"
+                    autocomplete="off"
+                    @keyup.enter="search()"
+                  />
+                  <button type="button" class="btn btn-primary" @click="search()">{{ t('rank.query.button') }}</button>
+                </div>
+
+                <p v-if="trendLoading" class="rank-hint">{{ t('common.loading') }}</p>
+                <p v-else-if="trendNotFound" class="rank-hint error">{{ t('rank.query.notfound') }}</p>
+                <p v-else-if="trendFailed" class="rank-hint error">{{ t('rank.error') }}</p>
+
+                <template v-else-if="trend">
+                  <p class="trend-name" :title="trend.name">{{ trend.name }}</p>
+                  <dl class="trend-stats">
+                    <div>
+                      <dt>{{ t('rank.query.total') }}</dt>
+                      <dd class="delta">+{{ trend.total_delta }}</dd>
+                    </div>
+                    <div>
+                      <dt>{{ t('rank.query.rank') }}</dt>
+                      <dd>{{ trend.rank ?? t('rank.query.rank_none') }}</dd>
+                    </div>
+                    <div>
+                      <dt>{{ t('rank.query.downloads') }}</dt>
+                      <dd>{{ trend.downloads }}</dd>
+                    </div>
+                  </dl>
+                  <BarChart :items="dailyBarItems" :title="t('rank.query.daily')" />
+                </template>
+              </section>
             </div>
-
-            <p v-if="trendLoading" class="rank-hint">{{ t('common.loading') }}</p>
-            <p v-else-if="trendNotFound" class="rank-hint error">{{ t('rank.query.notfound') }}</p>
-            <p v-else-if="trendFailed" class="rank-hint error">{{ t('rank.error') }}</p>
-
-            <template v-else-if="trend">
-              <p class="trend-name" :title="trend.name">{{ trend.name }}</p>
-              <dl class="trend-stats">
-                <div>
-                  <dt>{{ t('rank.query.total') }}</dt>
-                  <dd class="delta">+{{ trend.total_delta }}</dd>
-                </div>
-                <div>
-                  <dt>{{ t('rank.query.rank') }}</dt>
-                  <dd>{{ trend.rank ?? t('rank.query.rank_none') }}</dd>
-                </div>
-                <div>
-                  <dt>{{ t('rank.query.downloads') }}</dt>
-                  <dd>{{ trend.downloads }}</dd>
-                </div>
-              </dl>
-              <BarChart :items="dailyBarItems" :title="t('rank.query.daily')" />
-            </template>
+          </component>
+          <section ref="tableWrap" class="rank-table-wrap" tabindex="0" :aria-label="t('rank.title')" :aria-busy="loading">
+            <p v-if="loading" class="rank-hint" role="status">{{ t('common.loading') }}</p>
+            <p v-else-if="failed" class="rank-hint error" role="alert">{{ t('rank.error') }}</p>
+            <p v-else-if="items.length === 0" class="rank-hint">
+              {{ t(category || filterQuery ? 'rank.no_matches' : 'rank.empty') }}
+            </p>
+            <table v-else class="rank-table">
+              <thead>
+                <tr>
+                  <th class="col-rank">{{ t('rank.table.rank') }}</th>
+                  <th>{{ t('rank.table.plugin') }}</th>
+                  <th class="rank-author">{{ t('rank.table.author') }}</th>
+                  <th class="col-num">{{ t('rank.table.delta') }}</th>
+                  <th class="col-num">{{ t('rank.table.downloads') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(item, i) in items" :key="item.entry">
+                  <td class="col-rank">{{ (page - 1) * PAGE_SIZE + i + 1 }}</td>
+                  <td>
+                    <button type="button" class="link-btn" @click="lookup(item.entry)">{{ item.name }}</button>
+                    <span class="entry">{{ item.entry }}</span>
+                    <RouterLink class="mobile-author" :to="{ name: 'developer', params: { username: item.by } }">{{ item.by }}</RouterLink>
+                  </td>
+                  <td class="rank-author"><RouterLink :to="{ name: 'developer', params: { username: item.by } }">{{ item.by }}</RouterLink></td>
+                  <td class="col-num delta">+{{ item.delta }}</td>
+                  <td class="col-num">{{ item.downloads }}</td>
+                </tr>
+              </tbody>
+            </table>
           </section>
         </div>
-      </component>
-      <section ref="tableWrap" class="rank-table-wrap" tabindex="0" :aria-label="t('rank.title')" :aria-busy="loading">
-        <p v-if="loading" class="rank-hint" role="status">{{ t('common.loading') }}</p>
-        <p v-else-if="failed" class="rank-hint error" role="alert">{{ t('rank.error') }}</p>
-        <p v-else-if="items.length === 0" class="rank-hint">
-          {{ t(category || filterQuery ? 'rank.no_matches' : 'rank.empty') }}
-        </p>
-        <table v-else class="rank-table">
-          <thead>
-            <tr>
-              <th class="col-rank">{{ t('rank.table.rank') }}</th>
-              <th>{{ t('rank.table.plugin') }}</th>
-              <th>{{ t('rank.table.author') }}</th>
-              <th class="col-num">{{ t('rank.table.delta') }}</th>
-              <th class="col-num">{{ t('rank.table.downloads') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="(item, i) in items" :key="item.entry">
-              <td class="col-rank">{{ (page - 1) * PAGE_SIZE + i + 1 }}</td>
-              <td>
-                <button type="button" class="link-btn" @click="lookup(item.entry)">{{ item.name }}</button>
-                <span class="entry">{{ item.entry }}</span>
-              </td>
-              <td>{{ item.by }}</td>
-              <td class="col-num delta">+{{ item.delta }}</td>
-              <td class="col-num">{{ item.downloads }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-    </div>
-    <FixedPagination :page="page" :total-pages="totalPages" :label="t('rank.pagination')" @update:page="setPage" />
-  </main>
+      </template>
+    </CatalogLayout>
+  </StoreShell>
 </template>
 
 <style scoped>
-:global(body:has(#app > .rank-page)) { padding-bottom: 0; overflow: hidden; }
-:global(#app:has(> .rank-page)) {
-  height: 100dvh;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-.rank-page {
-  width: min(100%, 1680px);
-  min-width: 0;
-  margin-inline: auto;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-}
-.rank-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0;
-  padding: clamp(10px, 2.3vh, 24px) 8px;
-}
-.rank-header h1 { font-size: clamp(1.25rem, 3vw, 1.9rem); margin: 0; }
-.window-picker {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.window-label {
-  color: var(--text-dim);
-  font-size: 0.85rem;
-  margin-right: 4px;
-}
-.window-picker .btn { width: auto; white-space: nowrap; }
 .rank-body {
+  grid-area: list;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas: "filters insights" "table insights";
-  gap: 8px 16px;
   min-height: 0;
-  padding: 8px;
+  grid-template: "table insights" minmax(0, 1fr) / minmax(0, 1fr) minmax(285px, 31%);
+  gap: 14px;
 }
-.rank-body-compact {
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: "filters" "table";
-  padding-inline: 0;
-}
-.rank-filters { grid-area: filters; display: flex; min-width: 0; gap: 8px; }
-.rank-filters input { flex: 1; min-width: 0; }
-.rank-filters select { max-width: 50%; padding-inline: 8px; }
+.rank-body-compact { grid-template: "table" minmax(0, 1fr) / minmax(0, 1fr); }
 .rank-insights-panel { grid-area: insights; min-width: 0; }
+aside.rank-insights-panel { overflow: auto; overscroll-behavior: contain; }
 .rank-insights { display: grid; gap: 10px; }
 aside.rank-insights-panel .rank-insights > :deep(.bar-chart),
 aside.rank-insights-panel .rank-query { padding: 10px; }
@@ -401,6 +350,7 @@ aside.rank-insights-panel :deep(.bar-row) { margin-bottom: 2px; line-height: 1.2
   text-align: left;
 }
 .rank-table th {
+  background: var(--surface-solid);
   position: sticky;
   top: 0;
   z-index: 1;
@@ -501,5 +451,19 @@ aside.rank-insights-panel :deep(.bar-row) { margin-bottom: 2px; line-height: 1.2
   border: none;
   padding: 0;
   background: transparent;
+}
+.mobile-author { display: none; }
+.rank-table td { overflow-wrap: anywhere; }
+@media (max-width: 760px) {
+  .insights-btn { padding-inline: 6px; font-size: .8rem; }
+  .rank-table { font-size: .8rem; table-layout: fixed; }
+  .rank-table th, .rank-table td { padding: 6px 3px; }
+  .rank-table th { white-space: normal; }
+  .rank-table .col-rank { width: 12%; text-align: center; }
+  .rank-table th:nth-child(2) { width: 46%; }
+  .mobile-author { display: block; color: var(--text-dim); font-size: .76rem; }
+  .rank-author { display: none; }
+  .rank-table .col-num { white-space: normal; }
+  .entry { display: none; }
 }
 </style>

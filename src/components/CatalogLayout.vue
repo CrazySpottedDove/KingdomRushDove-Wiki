@@ -4,7 +4,8 @@ import { t } from '../i18n'
 import FixedPagination from './FixedPagination.vue'
 import SidebarPanel from './SidebarPanel.vue'
 
-defineProps<{
+const props = defineProps<{
+  cardHeight?: number
   page: number
   totalPages: number
   paginationLabel: string
@@ -27,18 +28,19 @@ function measurePageSize() {
   if (!Number.isFinite(cardWidth) || cardWidth <= 0) return
 
   // Keep the estimate stable when pages contain different text and badges.
-  const rowHeight = cardWidth * 9 / 16 + 224 + Number.parseFloat(style.rowGap)
+  const rowHeight = (props.cardHeight ?? cardWidth * 9 / 16 + 224) + Number.parseFloat(style.rowGap)
   const rows = Math.max(columns === 1 ? 5 : 3, Math.ceil(list.value.clientHeight / rowHeight) + 1)
   emit('update:page-size', Math.min(50, columns * rows))
 }
 
 onMounted(() => {
+  if (!list.value) return
   measurePageSize()
   observer = new ResizeObserver(() => {
     clearTimeout(timer)
     timer = setTimeout(measurePageSize, 150)
   })
-  if (list.value) observer.observe(list.value)
+  observer.observe(list.value)
 })
 
 onUnmounted(() => {
@@ -60,10 +62,12 @@ defineExpose({ resetScroll })
       <slot name="filters" />
     </SidebarPanel>
     <div v-if="$slots.manage" class="catalog-manage"><slot name="manage" /></div>
-    <section ref="list" class="catalog-list" :aria-label="listLabel" :aria-busy="busy" tabindex="0">
-      <slot name="status" />
-      <div ref="grid" class="catalog-grid"><slot /></div>
-    </section>
+    <slot name="list">
+      <section ref="list" class="catalog-list" :aria-label="listLabel" :aria-busy="busy" tabindex="0">
+        <slot name="status" />
+        <div ref="grid" class="catalog-grid"><slot /></div>
+      </section>
+    </slot>
     <FixedPagination class="catalog-pages" :page="page" :total-pages="totalPages" :label="paginationLabel"
       @update:page="emit('update:page', $event)" />
   </section>

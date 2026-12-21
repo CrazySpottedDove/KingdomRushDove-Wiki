@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, reactive, watch } from 'vue'
+import StoreShell from '../components/StoreShell.vue'
+import CategoryFilter from '../components/CategoryFilter.vue'
+
+import { ref, computed, onUnmounted, reactive, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CatalogLayout from '../components/CatalogLayout.vue'
 import PluginCard from '../components/PluginCard.vue'
@@ -245,7 +248,7 @@ const PACK_SORTS = ['hot', 'downloads', 'newest'] as const
 type PackSort = typeof PACK_SORTS[number]
 const PACK_PICKER_LIMIT = 20
 
-const storeView = ref<'plugins' | 'packs'>(getInitialStoreView())
+const storeView = computed(() => route.query.view === 'packs' ? 'packs' : 'plugins')
 const packLayout = ref<InstanceType<typeof CatalogLayout>>()
 const packPageSize = ref(0)
 const packLoading = ref(true)
@@ -308,22 +311,6 @@ let _packNoticeTimer: ReturnType<typeof setTimeout> | null = null
 const showPackCommentsModal = ref(false)
 const packCommentEntry = ref('')
 const packCommentName = ref('')
-
-function getInitialStoreView(): 'plugins' | 'packs' {
-  try {
-    if (new URLSearchParams(window.location.search).get('view') === 'packs') return 'packs'
-  } catch (_) { /* ignore */ }
-  return 'plugins'
-}
-
-function switchStoreView(view: 'plugins' | 'packs') {
-  if (storeView.value === view) return
-  storeView.value = view
-  router.replace({ query: { ...route.query, view: view === 'packs' ? view : undefined } })
-  if (view === 'packs') {
-    fetchPacks()
-  }
-}
 
 function packShowNotice(text: string, entry?: string) {
   packNotice.value = { text, entry }
@@ -897,21 +884,13 @@ function onPackCommentCountChange(entry: string, count: number) {
   else void fetchPacks()
 }
 
-function onStorePopState() {
-  const v = getInitialStoreView()
-  if (v !== storeView.value) {
-    storeView.value = v
-    if (v === 'packs') fetchPacks()
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('popstate', onStorePopState)
+watch(storeView, view => {
+  if (view === 'packs') void fetchPacks()
 })
+
 onUnmounted(() => {
   packRequest?.abort()
   packPickerRequest?.abort()
-  window.removeEventListener('popstate', onStorePopState)
   if (_packSearchTimer.value) clearTimeout(_packSearchTimer.value)
   if (_packPickerTimer.value) clearTimeout(_packPickerTimer.value)
   if (_packNoticeTimer) clearTimeout(_packNoticeTimer)
@@ -931,41 +910,19 @@ watch(
 </script>
 
 <template>
-  <div class="page-wrap plugin-store">
-    <!-- ── Top bar ── -->
-    <div class="top-bar">
-      <h1>{{ storeView === 'packs' ? t('store.title.packs') : t('store.title.plugins') }}</h1>
-      <div class="view-switch" id="storeViewSwitch">
-        <button
-          type="button"
-          class="view-switch-btn"
-          :class="{ active: storeView === 'plugins' }"
-          @click="switchStoreView('plugins')"
-        >
-          🧩 {{ t('store.tab.plugins') }}
-        </button>
-        <button
-          type="button"
-          class="view-switch-btn"
-          :class="{ active: storeView === 'packs' }"
-          @click="switchStoreView('packs')"
-        >
-          📦 {{ t('store.tab.packs') }}
-        </button>
-      </div>
-      <div class="top-bar-actions">
-        <button v-if="auth.isAdmin" type="button" class="btn admin-entry" :aria-pressed="adminManaging" @click="toggleAdminManagement">
-          {{ t(adminManaging ? 'dev.exit_manage' : 'store.admin.manage') }}
-        </button>
-        <button v-if="adminManaging && storeView === 'plugins'" type="button" class="btn" @click="openDevPlugins">
-          {{ t('store.dev_manage.button') }}
-        </button>
-        <button v-else-if="storeView === 'plugins'" type="button" class="btn" aria-controls="plugin-upload" :aria-expanded="uploadVisible" @click="toggleUpload">
-          {{ t('store.upload.title') }}
-        </button>
-        <button v-else-if="!adminManaging" type="button" class="btn" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
-      </div>
-    </div>
+  <StoreShell>
+    <template #actions>
+      <button v-if="auth.isAdmin" type="button" class="btn admin-entry" :aria-pressed="adminManaging" @click="toggleAdminManagement">
+        {{ t(adminManaging ? 'dev.exit_manage' : 'store.admin.manage') }}
+      </button>
+      <button v-if="adminManaging && storeView === 'plugins'" type="button" class="btn" @click="openDevPlugins">
+        {{ t('store.dev_manage.button') }}
+      </button>
+      <button v-else-if="storeView === 'plugins'" type="button" class="btn" aria-controls="plugin-upload" :aria-expanded="uploadVisible" @click="toggleUpload">
+        {{ t('store.upload.title') }}
+      </button>
+      <button v-else-if="!adminManaging" type="button" class="btn" @click="packOpenCreateModal()">🧰 {{ t('pack.create') }}</button>
+    </template>
 
     <!-- ── Packs view (v-show to keep refs & state; toggled by storeView) ── -->
     <CatalogLayout v-show="storeView === 'packs'" ref="packLayout"
@@ -988,12 +945,7 @@ watch(
           <button type="button" class="btn sidebar-option" :aria-pressed="packFilter === 'mine'"
             @click="packSetFilter('mine')">{{ t('store.filter.mine') }}</button>
         </div>
-        <div class="sidebar-group sidebar-group-columns" role="group" :aria-label="t('dev.field.category')">
-          <button v-for="category in CATEGORIES" :key="category.slug" type="button" class="btn sidebar-option sidebar-option-flat"
-            :aria-pressed="packListCat === category.slug" @click="packSetListCat(category.slug)">
-            {{ category.icon }} {{ category.name }}
-          </button>
-        </div>
+        <CategoryFilter :category="packListCat" @change="packSetListCat" />
         <details class="install-help">
           <summary>{{ t('store.install_help') }}</summary>
           <p class="upload-hint">{{ t('store.pack_install_hint') }}</p>
@@ -1042,10 +994,6 @@ watch(
 
     <PluginCatalog v-show="storeView === 'plugins'" ref="catalog" v-model:selected="selectedPluginEntries"
       :selectable="adminManaging" :cover-revisions="coverRevisions" @need-login="auth.loginOpen = true" @delete="openDelete($event.entry)">
-      <template #tools>
-        <router-link class="rank-link" :to="{ name: 'authorRank', query: { category: route.query.category } }">{{ t('authors.title') }} <span aria-hidden="true">↗</span></router-link>
-        <router-link class="rank-link" to="/plugins/rank">{{ t('rank.store_link') }} <span aria-hidden="true">↗</span></router-link>
-      </template>
       <template #filters>
       <details class="install-help">
         <summary>{{ t('store.install_help') }}</summary>
@@ -1301,39 +1249,16 @@ watch(
       @count-change="onPackCommentCountChange"
       @need-login="auth.loginOpen = true"
     />
-  </div>
-  <!-- /.page-wrap -->
+  </StoreShell>
 </template>
 
 <style>
 
 
 /* ── Top bar ───────────────────────────────────── */
-body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
-#app:has(> .plugin-store) { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); }
-.page-wrap.plugin-store { width: 100%; max-width: none; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .plugin-store > .upload-box { overflow: auto; overscroll-behavior: contain; }
 .plugin-store > .upload-box { max-height: 35dvh; flex: 0 1 auto; }
-.plugin-store .top-bar-actions { flex-wrap: wrap; }
 .plugin-store .admin-entry:not([aria-pressed="true"]) { background: transparent; color: var(--text-dim); }
-:where(.plugin-store) .top-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0;
-  flex-wrap: wrap;
-}
-:where(.plugin-store) .top-bar h1 {
-  margin: 0;
-  flex: 1 0 auto;
-  font-size: clamp(1.25rem, 3vw, 1.6rem);
-  color: var(--text-strong);
-}
-:where(.plugin-store) .top-bar-actions {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
-}
 :where(.plugin-store) .upload-hint {
   font-size: 0.82rem;
   color: var(--text-dim);
@@ -1455,7 +1380,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
   background: #868e96;
   border-color: #868e96;
 }
-:where(.plugin-store) .rank-link { font-size: .84rem; padding: 4px 2px; }
 :where(.plugin-store) .install-help { margin-top: 8px; color: var(--text-dim); font-size: .85rem; }
 :where(.plugin-store) .install-help summary { width: fit-content; cursor: pointer; }
 
@@ -1614,15 +1538,6 @@ body:has(#app > .plugin-store) { padding-bottom: 0; overflow: hidden; }
 }
 :where(.plugin-store) .readme-plugin-info strong {
   color: var(--text);
-}
-@media (max-width: 640px) {
-  :where(.plugin-store) .top-bar-actions .btn { white-space: normal; }
-  :where(.plugin-store) .top-bar-actions {
-    width: 100%;
-  }
-  :where(.plugin-store) .top-bar-actions .btn {
-    flex: 1;
-  }
 }
 /* ── Packs ───────────────────────────────────────── */
 :where(.plugin-store) .packs-notice {

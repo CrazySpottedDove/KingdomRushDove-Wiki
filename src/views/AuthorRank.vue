@@ -82,6 +82,7 @@ watch([category, search, page, pageSize, sort, retry], async (_, __, cleanup) =>
       await update({ page: data.page > 1 ? String(data.page) : undefined })
       return
     }
+    for (const author of data.items) author.bio = summary(author)
     result.value = data
   } catch {
     if (!request.signal.aborted) failed.value = true
@@ -111,10 +112,8 @@ async function follow(username: string) {
 }
 
 function summary(author: Author) {
-  const bio = author.bio?.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+  return author.bio?.replace(/!\[[^\]]*\]\([^)]*\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/<[^>]*>|[*#`>]/g, '').trim()
-  if (bio) return bio
-  return [...new Set(author.works.map(work => getCategory(work.category).name))].join(' / ')
 }
 </script>
 
@@ -155,7 +154,7 @@ function summary(author: Author) {
               <template v-else>{{ ['🌱','⭐','🔥','💎','👑'][a.level - 1] }}</template>
             </span>
             <span class="name"><strong :title="a.username">{{ a.display_name || a.username }}</strong>
-              <small>Lv.{{ a.level }} · {{ summary(a) }}</small>
+              <small v-if="a.bio">{{ a.bio }}</small>
             </span>
           </RouterLink>
           <button v-if="auth.userAuth?.username !== a.username" class="btn" :disabled="busy.has(a.username) || auth.loadingReactions"
@@ -184,14 +183,14 @@ function summary(author: Author) {
 <style scoped>
 .hint { margin: 12px 4px 0; font-size: .82rem; color: var(--text-dim); }
 article {
-  position: relative; isolation: isolate; display: flex; flex-direction: column; gap: 9px;
-  border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+  position: relative; isolation: isolate; display: grid; grid-template: 1fr auto auto / minmax(0, 1fr);
+  border: 1px solid var(--border); border-radius: 10px;
   background: var(--surface); overflow: hidden;
 }
 article:hover, article:focus-within { border-color: var(--accent); }
-.banner { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .21; z-index: -1; }
+.banner { grid-row: 1 / 3; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .21; z-index: -1; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; }
-.identity { display: flex; align-items: center; gap: 8px; min-height: 60px; }
+.identity { margin: 12px 12px 9px; align-self: start; display: flex; align-items: center; gap: 8px; min-height: 60px; }
 .profile { flex: 1; display: flex; gap: 8px; align-items: center; min-width: 0; }
 .profile::after { content: ''; position: absolute; inset: 0; }
 .avatar { flex: 0 0 52px; height: 52px; background: var(--surface-solid); border: 3px solid var(--surface-solid); border-radius: 50%; overflow: hidden; display: grid; place-items: center; font-size: 1.6rem; }
@@ -202,12 +201,12 @@ strong { color: var(--text-strong); font-size: 1rem; line-height: 1.4; }
 .profile:hover strong, .works a:hover { color: var(--accent); }
 .identity button, .works a { position: relative; }
 .identity button { padding: 5px 8px; font-size: .82rem; }
-.stats { display: flex; justify-content: space-between; align-items: end; margin: 0; padding-top: 5px; border-top: 1px solid var(--border); }
+.stats { display: flex; justify-content: space-between; align-items: end; margin: 0 12px 12px; padding-top: 5px; border-top: 1px solid var(--border); }
 .stats dt { font-size: .76rem; line-height: 1.4; }
 .stats dd { margin: 0; font-size: .9rem; font-variant-numeric: tabular-nums; color: var(--text-strong); }
 .stats div:last-child { text-align: end; }
 .stats div:last-child dd { color: var(--accent); font-weight: 700; }
-.works { margin-top: auto; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.works { margin: 0 12px 9px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .works a { color: var(--text); font-size: .84rem; }
 .works :deep(.card-cover) { border-radius: 6px; background: var(--surface-inset); margin-bottom: 3px; }
 .works :deep(.cover-icon) { font-size: 1.5rem; }

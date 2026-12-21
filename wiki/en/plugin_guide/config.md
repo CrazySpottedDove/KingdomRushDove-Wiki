@@ -160,11 +160,10 @@ return {
 }
 ```
 
-Each level selects its first non-empty category in display order. There is no **All** button. In this example, the panel opens on **Archers → Rangers → Base stats**.
+Each level follows the ordering rules above and selects the first category with fields of its own or in a child category. This example opens on **Archers → Rangers → Base stats**.
 
-- Switch to **Skill stats** to edit `ranger_poison`. The parent field `ranger_enabled` stays visible on both tabs. A field listed more than once along the selected path appears only once.
-- Select **Musketeers** to see only `sniper_price`. The third row of buttons disappears because this tower has no child categories. Return to **Rangers** and the panel remembers **Skill stats** while it stays open.
-- The panel skips categories with no available fields in their own `keys` or descendants. The ordering rules above apply at every level.
+- Put shared fields in the parent’s `keys`. Both **Base stats** and **Skill stats** show `ranger_enabled`. Each field appears once along the selected path.
+- The panel remembers each category’s selection while open. Select **Skill stats**, switch to **Musketeers**, then return to **Rangers** to continue editing `ranger_poison`.
 
 ## Reading the config inside your plugin
 

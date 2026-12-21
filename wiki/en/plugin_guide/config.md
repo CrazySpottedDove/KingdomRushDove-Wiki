@@ -116,11 +116,55 @@ return {
 | `fields.<key>.description` | Text shown below the label. For numeric inputs, use it to tell players the recommended range. Input handling stays the same. |
 | `fields.<key>.choices` | Shows choice buttons for a `number` or `string` parameter. Use raw values such as `{ 1, 2, 3 }` or entries shaped like `{ value = ..., label = ... }`. Match the choice values to the parameter type. The game saves the selected `value`. If the current value has been removed from the list, the panel adds it as an extra choice so the player can still switch to a new option. |
 | `order` | An array of parameter names and `{ group = "group_id" }` entries, in display order. Remaining ordinary entries follow `key_order_list` if supplied, or display-label order otherwise. |
-| `groups.<group_id>` | An array of categories, each shaped like `{ title = ..., keys = { ... } }`. The panel adds an All filter and uses the category titles as filter buttons. A field may belong to several categories and appears once under All. A grouped field is placed by its group even if it also appears in `order`. |
+| `groups.<group_id>` | An array of categories. Each has a `title` and can list fields in `keys`, child categories in `groups`, or both. A field can appear in several categories. Its group controls placement even if the field also appears in `order`. |
 
 Groups placed in `order` preserve the declared category and `keys` order. Other named groups appear after the ordinary entries, sorted by group ID, with their categories and fields sorted by display title and label. You can also put `{ keys = { ... } }` directly in the array part of `groups` to place those fields after the explicit `order` entries, without category buttons.
 
 All labels, descriptions, choice captions, and category titles accept strings or locale maps. For a locale map, the game tries the current locale, then the default locale (`zh-Hans`), then the alphabetically first locale key. To support older game versions, you can keep a string-based `key_label_map` and a `key_order_list` alongside the new metadata.
+
+### Nested groups
+
+To organise tower settings by type, tower and stat category, give the top-level group an ID such as `towers`. Each nested `groups` takes an array of categories directly. You can repeat this pattern at any depth. Keep the values at the top level of the config table so the plugin can still read `config.ranger_price`.
+
+```lua
+return {
+	ranger_enabled = true,
+	ranger_price = 230,
+	ranger_poison = { 10, 20, 30 },
+	sniper_price = 250,
+	fire_price = 260,
+	__config_ui = {
+		order = { { group = "towers" } },
+		groups = {
+			towers = {
+				{
+					title = "Archers",
+					groups = {
+						{
+							title = "Rangers",
+							keys = { "ranger_enabled" },
+							groups = {
+								{ title = "Base stats", keys = { "ranger_price" } },
+								{ title = "Skill stats", keys = { "ranger_poison" } },
+							},
+						},
+						{ title = "Musketeers", keys = { "sniper_price" } },
+					},
+				},
+				{ title = "Mages", groups = {
+					{ title = "Fire Mage", keys = { "fire_price" } },
+				} },
+			},
+		},
+	},
+}
+```
+
+Each level selects its first non-empty category in display order. There is no **All** button. In this example, the panel opens on **Archers → Rangers → Base stats**.
+
+- Switch to **Skill stats** to edit `ranger_poison`. The parent field `ranger_enabled` stays visible on both tabs. A field listed more than once along the selected path appears only once.
+- Select **Musketeers** to see only `sniper_price`. The third row of buttons disappears because this tower has no child categories. Return to **Rangers** and the panel remembers **Skill stats** while it stays open.
+- The panel skips categories with no available fields in their own `keys` or descendants. The ordering rules above apply at every level.
 
 ## Reading the config inside your plugin
 

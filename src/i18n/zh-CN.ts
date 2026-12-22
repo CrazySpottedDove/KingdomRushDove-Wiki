@@ -457,6 +457,7 @@ export const zhCN = {
   'store.comments.expand': '展开评论',
   'store.comments.collapse': '折叠评论',
   'store.detail.introduction': '介绍',
+  'store.detail.change_cover': '修改封面',
   'store.detail.not_found': '找不到此插件版本。',
   'store.detail.back_author': '返回开发者主页',
   'store.detail.back_messages': '返回消息中心',

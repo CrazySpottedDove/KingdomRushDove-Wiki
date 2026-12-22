@@ -1,10 +1,37 @@
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import { locale, t } from '../i18n'
 import { formatBytes } from './format'
 
 // Match the server's request limit before the cover is resized and encoded.
 export const PLUGIN_COVER_MAX_BYTES = 100 * 1024 * 1024
 export const PLUGIN_COVER_MAX_LABEL = formatBytes(PLUGIN_COVER_MAX_BYTES)
+
+// Covers are shared by both branches and can change without a new plugin version.
+const coverRevisions = reactive(new Map<string, number>())
+
+export function pluginCoverRevision(entry: string) {
+  const revision = coverRevisions.get(entry)
+  if (revision) return revision
+  try {
+    return Number(sessionStorage.getItem('krdove_cover_' + entry)) || undefined
+  } catch {
+    return undefined
+  }
+}
+
+export async function uploadPluginCover(entry: string, file: File, headers: Record<string, string>) {
+  const resp = await fetch(`/plugins/${encodeURIComponent(entry)}/cover`, {
+    method: 'POST', headers, body: file,
+  })
+  if (resp.ok) {
+    const revision = Date.now()
+    coverRevisions.set(entry, revision)
+    try {
+      sessionStorage.setItem('krdove_cover_' + entry, String(revision))
+    } catch { /* In-memory revisions still work when storage is blocked. */ }
+  }
+  return resp
+}
 
 const DOWNLOAD_PLATFORMS = [
   ['windows', 'Windows'],

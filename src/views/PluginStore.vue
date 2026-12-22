@@ -44,17 +44,11 @@ const uploadVisible = computed(() => showUpload.value && auth.isLoggedIn)
 const route = useRoute()
 const router = useRouter()
 const catalog = ref<InstanceType<typeof PluginCatalog>>()
-const coverRevisions = ref<Record<string, number>>({})
 const currentItems = computed(() => catalog.value?.items ?? [])
 const currentBranch = computed(() => catalog.value?.branch ?? 'master')
 
 function fetchPage() {
   return catalog.value?.reload()
-}
-
-function onPluginUploaded(entry: string, hasNewCover: boolean) {
-  if (hasNewCover) coverRevisions.value[entry] = Date.now()
-  void fetchPage()
 }
 
 function toggleUpload() {
@@ -988,12 +982,12 @@ watch(
       </PluginCard>
     </CatalogLayout>
 
-    <PluginUpload v-show="storeView === 'plugins' && uploadVisible" id="plugin-upload" @uploaded="onPluginUploaded">
+    <PluginUpload v-show="storeView === 'plugins' && uploadVisible" id="plugin-upload" @uploaded="fetchPage">
       <button v-if="!auth.isAdmin" type="button" class="btn" @click="openDevPlugins">{{ t('store.dev_manage.button') }}</button>
     </PluginUpload>
 
     <PluginCatalog v-show="storeView === 'plugins'" ref="catalog" v-model:selected="selectedPluginEntries"
-      :selectable="adminManaging" :cover-revisions="coverRevisions" @need-login="auth.loginOpen = true" @delete="openDelete($event.entry)">
+      :selectable="adminManaging" @need-login="auth.loginOpen = true" @delete="openDelete($event.entry)">
       <template #filters>
       <details class="install-help">
         <summary>{{ t('store.install_help') }}</summary>

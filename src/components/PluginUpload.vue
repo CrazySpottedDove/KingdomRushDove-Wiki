@@ -2,9 +2,9 @@
 import { computed, ref, useId, watch } from 'vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
-import { PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL } from '../utils/plugins'
+import { PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL, uploadPluginCover } from '../utils/plugins'
 
-const emit = defineEmits<{ uploaded: [entry: string, hasNewCover: boolean] }>()
+const emit = defineEmits<{ uploaded: [] }>()
 const auth = useAuthStore()
 const id = useId()
 const zip = ref<File>()
@@ -71,14 +71,10 @@ async function upload() {
 
     const { entry } = await resp.json()
     let coverError = ''
-    let hasNewCover = false
     if (cover.value && entry) {
       status.value = t('store.uploading_cover')
       try {
-        const result = await fetch(`/plugins/${encodeURIComponent(entry)}/cover`, {
-          method: 'POST', headers, body: cover.value,
-        })
-        hasNewCover = result.ok
+        const result = await uploadPluginCover(entry, cover.value, headers)
         if (!result.ok) coverError = await result.text() || String(result.status)
       } catch (error) {
         coverError = String(error)
@@ -91,7 +87,7 @@ async function upload() {
     status.value = coverError
       ? t('store.upload.cover_failed', { error: coverError })
       : t('store.upload_ok')
-    emit('uploaded', entry, hasNewCover)
+    emit('uploaded')
   } catch (error) {
     statusType.value = 'error'
     status.value = t('common.network_error_detail', { error: error instanceof Error ? error.message : String(error) })

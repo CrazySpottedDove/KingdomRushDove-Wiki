@@ -9,7 +9,7 @@ import ProfileActivityDialog from '../components/ProfileActivityDialog.vue'
 import SiteDialog from '../components/SiteDialog.vue'
 import { pickImage } from '../utils/filePicker'
 import { mdToHtml } from '../utils/markdown'
-import { PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL } from '../utils/plugins'
+import { PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL, uploadPluginCover } from '../utils/plugins'
 import MessagesPage from './MessagesPage.vue'
 import { t } from '../i18n'
 
@@ -60,7 +60,6 @@ const bioPreview = computed(() => mdToHtml(bioText.value))
 const manageMode = ref(false)
 const selectedPlugins = ref<Set<string>>(new Set())
 const catalog = ref<InstanceType<typeof PluginCatalog>>()
-const coverRevisions = ref<Record<string, number>>({})
 const showUpload = ref(false)
 
 // Login modal
@@ -195,11 +194,6 @@ function toggleManageMode() {
   }
 }
 
-function onPluginUploaded(entry: string, hasNewCover: boolean) {
-  if (hasNewCover) coverRevisions.value[entry] = Date.now()
-  void catalog.value?.reload()
-}
-
 function selectAllPlugins() {
   selectedPlugins.value = new Set(catalog.value?.items.map(plugin => plugin.entry))
 }
@@ -225,13 +219,8 @@ async function changeCoverForEntry(entry: string) {
     return
   }
   try {
-    const resp = await fetch(`/plugins/${encodeURIComponent(entry)}/cover`, {
-      method: 'POST',
-      headers: auth.bearerHeaders(),
-      body: file,
-    })
-    if (resp.ok) coverRevisions.value[entry] = Date.now()
-    else alert(t('dev.cover_upload_failed', { entry, error: await resp.text() }))
+    const resp = await uploadPluginCover(entry, file, auth.bearerHeaders())
+    if (!resp.ok) alert(t('dev.cover_upload_failed', { entry, error: await resp.text() }))
   } catch (error) {
     alert(t('dev.cover_upload_failed', { entry, error: String(error) }))
   }
@@ -475,14 +464,14 @@ watch(targetUser, (_, __, onCleanup) => {
       </section>
 
       <PluginCatalog v-else ref="catalog" class="profile-catalog" :author="targetUser" :selectable="manageMode && !!isOwnProfile"
-        v-model:selected="selectedPlugins" :cover-revisions="coverRevisions" @need-login="auth.loginOpen = true">
+        v-model:selected="selectedPlugins" @need-login="auth.loginOpen = true">
         <template v-if="isOwnProfile && !manageMode" #tools>
           <button type="button" class="btn" aria-controls="profile-plugin-upload" :aria-expanded="showUpload"
             @click="showUpload = !showUpload">{{ t('store.upload.title') }}</button>
           <button type="button" class="btn" @click="toggleManageMode">{{ t('dev.manage_plugins') }}</button>
         </template>
         <template v-if="isOwnProfile" #manage>
-          <PluginUpload v-show="showUpload" id="profile-plugin-upload" @uploaded="onPluginUploaded" />
+          <PluginUpload v-show="showUpload" id="profile-plugin-upload" @uploaded="catalog?.reload()" />
           <div v-if="manageMode" id="manageToolbar" class="manage-toolbar">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button class="btn" @click="selectAllPlugins">{{ t('store.admin.select_all') }}</button>

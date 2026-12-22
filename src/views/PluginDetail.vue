@@ -6,9 +6,13 @@ import PluginCover from '../components/PluginCover.vue'
 import PluginActions from '../components/PluginActions.vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
+import { pickImage } from '../utils/filePicker'
 import { formatBytes } from '../utils/format'
 import { mdToHtml } from '../utils/markdown'
-import { getCategory, pluginCommentAnchor, pluginPackages, type Plugin } from '../utils/plugins'
+import {
+  getCategory, pluginCommentAnchor, pluginCoverRevision, pluginPackages, uploadPluginCover,
+  PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL, type Plugin,
+} from '../utils/plugins'
 
 const route = useRoute()
 const router = useRouter()
@@ -37,6 +41,9 @@ const readmeFailed = ref(false)
 const showComments = ref(false)
 const introductionSection = ref<HTMLElement>()
 const commentsSection = ref<HTMLElement>()
+const isAuthor = computed(() => !!auth.userAuth && auth.userAuth.username === plugin.value?.by)
+const uploadingCover = ref(false)
+const coverStatus = ref<{ text: string; error?: boolean }>()
 const deleting = ref(false)
 const deleteError = ref('')
 const copyStatus = ref('')
@@ -63,6 +70,8 @@ async function load(signal?: AbortSignal) {
   readmeFailed.value = false
   readmeLoading.value = false
   showComments.value = false
+  uploadingCover.value = false
+  coverStatus.value = undefined
   deleteError.value = ''
   copyStatus.value = ''
   try {
@@ -144,9 +153,41 @@ async function copyReason() {
   }
 }
 
+async function changeCover() {
+  const item = plugin.value
+  const session = auth.userAuth
+  if (!item || !isAuthor.value || uploadingCover.value || deleting.value) return
+  const file = await pickImage()
+  if (!file || plugin.value !== item || auth.userAuth !== session || uploadingCover.value || deleting.value) return
+  if (file.size > PLUGIN_COVER_MAX_BYTES) {
+    coverStatus.value = { error: true, text: t('store.cover_too_large', { limit: PLUGIN_COVER_MAX_LABEL }) }
+    return
+  }
+  uploadingCover.value = true
+  coverStatus.value = undefined
+  try {
+    const resp = await uploadPluginCover(item.entry, file, auth.bearerHeaders())
+    if (plugin.value !== item || auth.userAuth !== session) return
+    if (resp.status === 401) {
+      auth.clearUserAuth()
+      coverStatus.value = { error: true, text: t('comments.auth_expired') }
+    } else if (!resp.ok) {
+      throw new Error(await resp.text() || String(resp.status))
+    } else {
+      coverStatus.value = { text: t('store.cover_updated') }
+    }
+  } catch (error) {
+    if (plugin.value === item && auth.userAuth === session) {
+      coverStatus.value = { error: true, text: t('store.cover_upload_failed', { error: error instanceof Error ? error.message : String(error) }) }
+    }
+  } finally {
+    if (plugin.value === item) uploadingCover.value = false
+  }
+}
+
 async function deletePlugin() {
   const item = plugin.value
-  if (!item || deleting.value || !(!auth.isAdmin && auth.userAuth?.username === item.by)) return
+  if (!item || deleting.value || uploadingCover.value || auth.isAdmin || !isAuthor.value) return
   if (!confirm(`${t('store.delete.confirm_before')} “${item.name}” (${t(`store.branch.${item.branch}` as const)})${t('store.delete.confirm_after')}`)) return
   deleting.value = true
   deleteError.value = ''
@@ -197,15 +238,23 @@ async function deletePlugin() {
         <p v-else-if="!plugin" role="status">{{ t('store.detail.not_found') }}</p>
         <template v-else>
           <section class="detail-overview" :aria-label="t('dev.plugin_detail')">
-            <PluginCover :key="plugin.entry" :plugin="plugin" full />
+            <PluginCover :key="plugin.entry" :plugin="plugin" :revision="pluginCoverRevision(plugin.entry)" full />
             <div class="detail-summary">
               <div class="detail-tags">
                 <span :class="['card-category', 'cat-' + plugin.category]">{{ category.icon }} {{ category.name }}</span>
                 <span :class="['card-branch', 'card-branch-' + plugin.branch]">{{ t(`store.branch.${plugin.branch}` as const) }}</span>
-                <button v-if="!auth.isAdmin && auth.userAuth?.username === plugin.by" type="button"
-                  class="btn-sm btn-danger-sm detail-delete" :disabled="deleting" @click="deletePlugin">{{ t('common.delete') }}</button>
+                <button v-if="!auth.isAdmin && isAuthor" type="button"
+                  class="btn-sm btn-danger-sm detail-delete" :disabled="deleting || uploadingCover" @click="deletePlugin">{{ t('common.delete') }}</button>
               </div>
-              <h1>{{ plugin.name }}</h1>
+              <div class="detail-title">
+                <h1>{{ plugin.name }}</h1>
+                <button v-if="isAuthor" type="button" class="btn detail-change-cover" :disabled="uploadingCover || deleting"
+                  :aria-busy="uploadingCover" @click="changeCover">
+                  {{ t(uploadingCover ? 'store.uploading' : 'store.detail.change_cover') }}
+                </button>
+              </div>
+              <p v-if="coverStatus" class="cover-status" :class="{ 'detail-error': coverStatus.error }"
+                :role="coverStatus.error ? 'alert' : 'status'">{{ coverStatus.text }}</p>
               <RouterLink :to="{ name: 'developer', params: { username: plugin.by } }" class="detail-author">
                 <img :src="'/api/users/' + encodeURIComponent(plugin.by) + '/avatar'" alt=""
                   @error="($event.target as HTMLImageElement).hidden = true" />
@@ -281,7 +330,10 @@ async function deletePlugin() {
 .detail-overview { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(16px, 3vw, 34px); border-bottom: 1px solid var(--border); padding-bottom: 20px; }
 .detail-overview :deep(.card-cover) { border: 1px solid var(--border); border-radius: 10px; align-self: start; }
 .detail-overview :deep(.card-cover img) { object-fit: contain; }
-.detail-summary h1 { font-size: clamp(1.45rem, 4vw, 2.25rem); line-height: 1.2; margin: 8px 0; color: var(--text-strong); }
+.detail-title { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.detail-title h1 { flex: 1; min-width: 0; font-size: clamp(1.45rem, 4vw, 2.25rem); line-height: 1.2; margin: 0; color: var(--text-strong); }
+.detail-change-cover { flex: none; white-space: nowrap; }
+.cover-status { margin: 0 0 8px; font-size: .9rem; }
 .detail-tags, .detail-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
 .detail-author { color: var(--accent2); display: inline-flex; align-items: center; gap: 7px; }
 .detail-author img[hidden] { display: none; }

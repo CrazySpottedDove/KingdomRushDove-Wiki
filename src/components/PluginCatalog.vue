@@ -7,9 +7,9 @@ import PluginCard from './PluginCard.vue'
 import PluginActions from './PluginActions.vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
-import { CATEGORIES, getCategory, PLUGIN_SIZE_SORTS, pluginSortPlatform, type Plugin, type PluginBranch } from '../utils/plugins'
+import { CATEGORIES, getCategory, PLUGIN_SIZE_SORTS, pluginCoverRevision, pluginSortPlatform, type Plugin, type PluginBranch } from '../utils/plugins'
 
-const props = defineProps<{ author?: string; selectable?: boolean; coverRevisions?: Record<string, number> }>()
+const props = defineProps<{ author?: string; selectable?: boolean }>()
 const selected = defineModel<Set<string>>('selected', { required: true })
 const emit = defineEmits<{ 'need-login': []; delete: [Plugin] }>()
 const auth = useAuthStore()
@@ -159,7 +159,7 @@ defineExpose({ reload, items, branch })
       <p v-else-if="!items.length" class="catalog-status">{{ t('store.empty.plugins') }}</p>
     </template>
     <PluginCard v-for="plugin in items" :key="plugin.entry" :item="plugin" :detail-to="detailTo(plugin)"
-      :revision="coverRevisions?.[plugin.entry]" :deprecated="plugin.deprecated" :selected="selected.has(plugin.entry)">
+      :revision="pluginCoverRevision(plugin.entry)" :deprecated="plugin.deprecated" :selected="selected.has(plugin.entry)">
       <template v-if="selectable || canDelete(plugin)" #management>
         <button v-if="canDelete(plugin)" type="button" class="btn-sm btn-danger-sm"
           :aria-label="t('common.delete') + ' ' + plugin.name" @click="emit('delete', plugin)">{{ t('common.delete') }}</button>

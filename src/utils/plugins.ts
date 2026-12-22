@@ -1,5 +1,10 @@
 import { computed } from 'vue'
 import { locale, t } from '../i18n'
+import { formatBytes } from './format'
+
+// Match the server's request limit before the cover is resized and encoded.
+export const PLUGIN_COVER_MAX_BYTES = 100 * 1024 * 1024
+export const PLUGIN_COVER_MAX_LABEL = formatBytes(PLUGIN_COVER_MAX_BYTES)
 
 const DOWNLOAD_PLATFORMS = [
   ['windows', 'Windows'],

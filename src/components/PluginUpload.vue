@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { ref, useId, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
+import { PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL } from '../utils/plugins'
 
 const emit = defineEmits<{ uploaded: [entry: string, hasNewCover: boolean] }>()
 const auth = useAuthStore()
 const id = useId()
 const zip = ref<File>()
 const cover = ref<File>()
+const coverTooLarge = computed(() => (cover.value?.size ?? 0) > PLUGIN_COVER_MAX_BYTES)
 const coverPreview = ref('')
 const dragging = ref<'zip' | 'cover'>()
 const busy = ref(false)
@@ -15,7 +17,7 @@ const status = ref('')
 const statusType = ref<'success' | 'error'>()
 
 watch(cover, (file, _, onCleanup) => {
-  coverPreview.value = file ? URL.createObjectURL(file) : ''
+  coverPreview.value = file && !coverTooLarge.value ? URL.createObjectURL(file) : ''
   const url = coverPreview.value
   if (url) onCleanup(() => URL.revokeObjectURL(url))
 })
@@ -38,7 +40,7 @@ function dropFile(kind: 'zip' | 'cover', event: DragEvent) {
 }
 
 async function upload() {
-  if (busy.value) return
+  if (busy.value || coverTooLarge.value) return
   const token = auth.userAuth?.token
   statusType.value = 'error'
   if (!token) {
@@ -115,7 +117,7 @@ async function upload() {
         </div>
       </div>
       <div class="upload-col">
-        <label :for="id + '-cover'">{{ t('store.upload.cover_label') }}</label>
+        <label :for="id + '-cover'">{{ t('store.upload.cover_label', { limit: PLUGIN_COVER_MAX_LABEL }) }}</label>
         <div class="drop-zone" :class="{ 'has-file': cover, dragover: dragging === 'cover' && !busy }"
           @dragover.prevent="dragging = 'cover'" @dragleave="dragging = undefined" @drop.prevent="dropFile('cover', $event)">
           <input :id="id + '-cover'" type="file" accept="image/*" :disabled="busy"
@@ -129,9 +131,13 @@ async function upload() {
       </div>
     </div>
     <div class="upload-actions">
-      <button type="submit" class="btn btn-primary" :disabled="busy">{{ t('store.upload.submit') }}</button>
+      <button type="submit" class="btn btn-primary" :disabled="busy || coverTooLarge">{{ t('store.upload.submit') }}</button>
       <slot />
-      <span class="upload-status" :class="statusType" role="status">{{ status }}</span>
+      <template v-if="coverTooLarge">
+        <span class="upload-status error" role="alert">{{ t('store.cover_too_large', { limit: PLUGIN_COVER_MAX_LABEL }) }}</span>
+        <button type="button" class="btn" @click="cover = undefined">{{ t('store.upload.remove_cover') }}</button>
+      </template>
+      <span v-else class="upload-status" :class="statusType" role="status">{{ status }}</span>
     </div>
     <p class="upload-hint" v-html="t('store.help.pkg')"></p>
   </form>

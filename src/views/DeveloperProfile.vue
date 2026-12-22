@@ -9,6 +9,7 @@ import ProfileActivityDialog from '../components/ProfileActivityDialog.vue'
 import SiteDialog from '../components/SiteDialog.vue'
 import { pickImage } from '../utils/filePicker'
 import { mdToHtml } from '../utils/markdown'
+import { PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL } from '../utils/plugins'
 import MessagesPage from './MessagesPage.vue'
 import { t } from '../i18n'
 
@@ -219,8 +220,8 @@ async function batchChangeCover() {
 async function changeCoverForEntry(entry: string) {
   const file = await pickImage()
   if (!file) return
-  if (file.size > 2 * 1024 * 1024) {
-    alert(t('dev.cover_too_large', { entry }))
+  if (file.size > PLUGIN_COVER_MAX_BYTES) {
+    alert(t('dev.cover_too_large', { entry, limit: PLUGIN_COVER_MAX_LABEL }))
     return
   }
   try {

@@ -12,7 +12,7 @@ const props = defineProps<{
 const src = computed(() => {
   const route = props.kind === 'pack' ? 'packs' : 'plugins'
   const size = props.full ? 'full' : 'thumb'
-  const version = props.kind === 'pack' ? '' : '&v=2'
+  const version = props.full ? (props.kind === 'pack' ? '' : '&v=2') : '&v=3'
   const revision = props.revision ? '&t=' + props.revision : ''
   return `/${route}/${encodeURIComponent(props.plugin.entry)}/cover?size=${size}${version}${revision}`
 })

@@ -471,7 +471,7 @@ export const en: Record<MessageKey, string> = {
   'store.package.full': 'Universal ZIP',
   'store.field.release_version': 'Release version',
   'store.deprecated.label': 'Deprecated',
-  'store.deprecated.reason': 'Incompatible with the current game version; installation disabled',
+  'store.deprecated.reason': 'This plugin is incompatible with the current game version. In-game installation is disabled, but you can still download the plugin to try to fix it.',
   'store.deprecated.view_reason': 'View reason',
   'store.deprecated.detail_title': 'Deprecation reason',
   'store.deprecated.no_reason': 'The server did not record a detailed reason',

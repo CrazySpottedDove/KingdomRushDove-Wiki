@@ -77,14 +77,14 @@ async function toggle(kind: 'like' | 'follow') {
       :aria-pressed="auth.myFollows.has(plugin.entry)"
       :disabled="auth.loadingReactions || pending.has('follow:' + plugin.entry)" @click="toggle('follow')" />
     <ActivityButton icon="⬇" :label="t('common.download')" :count="plugin.downloads"
-      :tooltip="plugin.deprecated ? t('store.deprecated.label') : undefined"
-      :disabled="plugin.deprecated || undefined" aria-haspopup="dialog" @click="downloadOpen = true" />
+      aria-haspopup="dialog" @click="downloadOpen = true" />
     <ActivityButton icon="💬" :label="t('common.comments')" :count="plugin.comment_count" :to="commentsTo"
       :aria-controls="commentsTo ? undefined : 'detail-comments-body'" :aria-expanded="commentsTo ? undefined : commentsOpen"
       @click="!commentsTo && emit('open-comments')" />
-    <SiteDialog :open="downloadOpen && !plugin.deprecated" :title="t('store.package.choose')"
+    <SiteDialog :open="downloadOpen" :title="t('store.package.choose')"
       class="plugin-download-dialog" @close="downloadOpen = false">
       <p class="download-plugin-name">{{ plugin.name }}</p>
+      <p v-if="plugin.deprecated" class="download-warning">{{ t('store.deprecated.reason') }}</p>
       <ul v-if="downloadOptions.length" class="download-options">
         <li v-for="pack in downloadOptions" :key="pack.platform">
           <a class="btn download-option" :href="downloadPluginUrl(plugin, pack.platform)" @click="downloadOpen = false">
@@ -101,6 +101,7 @@ async function toggle(kind: 'like' | 'follow') {
 <style scoped>
 .plugin-download-dialog { background: var(--surface-solid); }
 .download-plugin-name { margin-block: 0 14px; color: var(--text-dim); overflow-wrap: anywhere; }
+.download-warning { color: var(--danger); }
 .download-options { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .download-option {
   display: flex;

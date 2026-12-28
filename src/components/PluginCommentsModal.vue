@@ -13,6 +13,7 @@ const props = withDefaults(defineProps<{
   kind?: 'plugin' | 'pack'
   inline?: boolean
   commentAnchor?: string
+  replyOnArrival?: boolean
 }>(), {
   pluginName: '',
   pluginAuthor: '',
@@ -73,18 +74,22 @@ function renderCommentItemHtml(c: any, isReply: boolean, pluginAuthor: string): 
       : `<button class="btn-cmt-sm btn-cmt-resolve" onclick="window.${winFn('toggleResolve')}('${escHtml(c.entry)}',${c.id},true)">${t('comments.mark_resolved')}</button>`
     : ''
   const md = mdToHtml(c.content)
-  const replyBtn = !isReply
+  const canReply = !isReply || !isPack.value
+  const replyBtn = canReply
     ? `<button class="btn-cmt-sm" onclick="window.${winFn('openReply')}(${c.id})">${t('comments.reply')}</button>` : ''
   const repliesHtml = !isReply
     ? `
     <div class="comment-replies" id="replies-${c.id}">
       ${(c.replies || []).map((r: any) => renderCommentItemHtml(r, true, pluginAuthor)).join('')}
-    </div>
-    <div class="reply-form" id="reply-form-${c.id}" style="display:none">
+    </div>`
+    : ''
+  const replyForm = canReply ? `
+    <div class="reply-form" id="reply-form-${c.id}" hidden>
+      <label for="reply-content-${c.id}">${escHtml(t('comments.reply_to', { name: c.username }))}</label>
       <textarea rows="2" id="reply-content-${c.id}" placeholder="${t('comments.reply_placeholder')}"></textarea>
       <div style="display:flex;gap:6px;margin-top:6px;justify-content:flex-end">
         <button class="btn-cmt-sm" onclick="window.${winFn('closeReply')}(${c.id})">${t('common.cancel')}</button>
-        <button class="btn btn-primary" style="padding:2px 10px;font-size:0.8rem" onclick="window.${winFn('submitReply')}('${escHtml(c.entry)}',${c.id})">${t('comments.reply')}</button>
+        <button class="btn btn-primary" style="padding:2px 10px;font-size:0.8rem" onclick="window.${winFn('submitReply')}(${c.id},${c.parent_id ?? c.id})">${t('comments.reply')}</button>
       </div>
     </div>`
     : ''
@@ -97,6 +102,7 @@ function renderCommentItemHtml(c: any, isReply: boolean, pluginAuthor: string): 
     </div>
     <div class="comment-body">${md}</div>
     <div class="comment-actions">${replyBtn}</div>
+    ${replyForm}
     ${repliesHtml}
   </div>`
 }
@@ -175,16 +181,37 @@ watch(() => [props.modelValue, props.entry] as const, ([show, entry], previous) 
   if (show && (!props.inline || !formHtml.value || entry !== previous?.[1])) load()
 }, { immediate: true })
 
-watch([() => props.modelValue, () => props.commentAnchor, loading, listHtml], ([open, anchor, busy], [wasOpen, oldAnchor, wasBusy]) => {
+function findComment(anchor: string) {
+  const selector = '.comment#' + CSS.escape(anchor)
+  return commentList.value?.querySelector<HTMLElement>(
+    `:scope > ${selector}, :scope > .comment > .comment-replies > ${selector}`,
+  )
+}
+
+function replyForm(id: number) {
+  return findComment('comment-' + id)?.querySelector<HTMLElement>(':scope > .reply-form')
+}
+
+// 一次消息跳转只打开一次，提交后刷新列表或切换标签时不再弹出。
+let openedReplyAnchor: string | undefined
+watch([
+  () => props.modelValue, () => props.commentAnchor, loading, listHtml, () => props.replyOnArrival, () => auth.isLoggedIn,
+], ([open, anchor, busy], [wasOpen, oldAnchor, wasBusy]) => {
+  if (!props.replyOnArrival || anchor !== oldAnchor) openedReplyAnchor = undefined
   const list = commentList.value
   missingComment.value = false
   if (!list) return
   list.querySelector('.comment-highlight')?.classList.remove('comment-highlight')
   if (!open || !anchor || busy) return
 
-  const comment = list.querySelector<HTMLElement>('.comment#' + CSS.escape(anchor))
+  const comment = findComment(anchor)
   missingComment.value = !comment && !!formHtml.value
   comment?.classList.add('comment-highlight')
+  if (comment && props.replyOnArrival && auth.isLoggedIn && openedReplyAnchor !== anchor) {
+    openedReplyAnchor = anchor
+    openReply(Number(anchor.slice('comment-'.length)), true)
+    return
+  }
   if (open === wasOpen && anchor === oldAnchor && busy === wasBusy && document.activeElement !== document.body) return
   const target = comment ?? list
   target.focus({ preventScroll: true })
@@ -195,30 +222,30 @@ watch(() => auth.userAuth?.token, () => {
   if (props.inline && formHtml.value) renderPanel()
 })
 
-function openReply(parentId: number) {
+function openReply(id: number, force = false) {
   if (!auth.userAuth) {
     ;(window as any)[winFn('commentsNeedLogin')]()
     return
   }
-  document.querySelectorAll('.reply-form').forEach(el => {
-    if (el.id !== 'reply-form-' + parentId) (el as HTMLElement).style.display = 'none'
-  })
-  const form = document.getElementById('reply-form-' + parentId)
+  const form = replyForm(id)
   if (!form) return
-  const show = form.style.display === 'none'
-  form.style.display = show ? '' : 'none'
-  if (show) {
-    const ta = document.getElementById('reply-content-' + parentId) as HTMLTextAreaElement
+  commentList.value?.querySelectorAll<HTMLElement>('.reply-form:not([hidden])').forEach(el => {
+    if (el !== form) el.hidden = true
+  })
+  form.hidden = !force && !form.hidden
+  if (!form.hidden) {
+    const ta = form.querySelector('textarea')
     if (ta) {
-      ta.focus()
+      form.scrollIntoView({ block: force ? 'center' : 'nearest' })
+      ta.focus({ preventScroll: true })
       bindImageUpload(ta, () => ta.value, (v) => { ta.value = v })
     }
   }
 }
 
-function closeReply(parentId: number) {
-  const f = document.getElementById('reply-form-' + parentId)
-  if (f) f.style.display = 'none'
+function closeReply(id: number) {
+  const form = replyForm(id)
+  if (form) form.hidden = true
 }
 
 async function postComment(entry: string) {
@@ -253,22 +280,23 @@ async function postComment(entry: string) {
   }
 }
 
-async function submitReply(entry: string, parentId: number) {
+async function submitReply(id: number, parentId: number) {
   if (!auth.userAuth) {
     ;(window as any)[winFn('commentsNeedLogin')]()
     return
   }
-  const ta = document.getElementById('reply-content-' + parentId) as HTMLTextAreaElement
+  const entry = props.entry
+  const ta = replyForm(id)?.querySelector('textarea')
   const content = ta?.value.trim() || ''
   if (!content) return
   try {
     const resp = await fetch(base.value + '/' + encodeURIComponent(entry) + '/comments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...auth.bearerHeaders() } as Record<string, string>,
-      body: JSON.stringify({ tag: 'general', content, parent_id: parentId }),
+      body: JSON.stringify({ tag: 'general', content, parent_id: parentId, reply_to_id: id === parentId ? undefined : id }),
     })
     if (resp.ok) {
-      closeReply(parentId)
+      closeReply(id)
       await load()
       if (!props.inline) emit('count-change', entry, comments.value.length)
     } else if (resp.status === 401) {
@@ -361,9 +389,9 @@ function bindImageUpload(ta: HTMLTextAreaElement, getVal: () => string, setVal: 
 // Expose to inline HTML handlers（按 kind 加前缀注册，避免实例间互相覆盖）
 ;(window as any)[winFn('commentsNeedLogin')] = () => { emit('need-login') }
 ;(window as any)[winFn('postComment')] = (entry: string) => postComment(entry)
-;(window as any)[winFn('submitReply')] = (entry: string, parentId: number) => submitReply(entry, parentId)
+;(window as any)[winFn('submitReply')] = submitReply
 ;(window as any)[winFn('openReply')] = openReply
-;(window as any)[winFn('closeReply')] = (parentId: number) => closeReply(parentId)
+;(window as any)[winFn('closeReply')] = closeReply
 ;(window as any)[winFn('deleteCmt')] = (entry: string, id: number) => deleteCmt(entry, id)
 ;(window as any)[winFn('toggleResolve')] = (entry: string, id: number, resolved: boolean) => toggleResolve(entry, id, resolved)
 
@@ -402,6 +430,8 @@ defineExpose({ reload: load })
 }
 .inline-comments .comments-scroll { flex: 1 0 5rem; max-height: none; overscroll-behavior: contain; }
 .inline-comments #commentFormArea { flex: none; }
+.inline-comments .comments-scroll:has(.reply-form:not([hidden])) + #commentFormArea,
+.comment-actions:has(+ .reply-form:not([hidden])) { display: none; }
 /* ── Comments ──────────────────────────────────── */
 .comments-scroll {
   max-height: 55vh;
@@ -552,6 +582,14 @@ defineExpose({ reload: load })
   border-radius: 6px;
   border: 1px solid var(--border);
 }
+.reply-form label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 0.83rem;
+  color: var(--accent2);
+  overflow-wrap: anywhere;
+}
+.comment-reply .reply-form { margin-inline-start: 0; }
 .reply-form textarea,
 .comment-form textarea {
   width: 100%;

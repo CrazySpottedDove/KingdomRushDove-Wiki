@@ -142,6 +142,7 @@ export const zhCN = {
   'comments.unresolve': '↩ 撤销',
   'comments.mark_resolved': '✅ 标记已修复',
   'comments.reply': '↩ 回复',
+  'comments.reply_to': '回复 {name}',
   'comments.reply_placeholder': '回复… (支持 Markdown)',
   'comments.no_comments': '暂无评论，来发表第一条吧！',
   'comments.unavailable': '这条评论已不可查看。',

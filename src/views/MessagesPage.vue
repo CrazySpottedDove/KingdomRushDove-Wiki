@@ -10,20 +10,21 @@ const props = defineProps<{ embedded?: boolean }>()
 const auth = useAuthStore()
 const inbox = useMessagesStore()
 
-function shortcut(item: Notification): { to: RouteLocationRaw; label: MessageKey } | undefined {
+function shortcut(item: Notification): { to: RouteLocationRaw; replyTo?: RouteLocationRaw; label: MessageKey } | undefined {
   if (!item.related_entry) return
   const params = { entry: item.related_entry }
   const query = { via: 'messages', from: props.embedded ? auth.userAuth?.username : undefined }
   switch (item.notification_type) {
     case 'reply':
-    case 'plugin_comment':
+    case 'plugin_comment': {
+      const hash = item.related_comment_id ? pluginCommentHash(item.related_comment_id) : undefined
+      const detail = { name: 'pluginDetail', params, hash }
       return {
-        to: {
-          name: 'pluginDetail', params, query: { ...query, comments: '1' },
-          hash: item.related_comment_id ? pluginCommentHash(item.related_comment_id) : undefined,
-        },
-        label: item.related_comment_id ? 'store.notif.open_comment' : 'store.notif.open_comments',
+        to: { ...detail, query: { ...query, comments: '1' } },
+        replyTo: hash ? { ...detail, query: { ...query, comments: 'reply' } } : undefined,
+        label: hash ? 'store.notif.open_comment' : 'store.notif.open_comments',
       }
+    }
     case 'favorite_plugin_update':
     case 'followed_developer_release':
       return { to: { name: 'pluginDetail', params, query }, label: 'store.notif.open_plugin' }
@@ -191,7 +192,11 @@ onUnmounted(() => panelRequest?.abort())
           <p>{{ item.content }}</p>
           <div class="message-footer">
             <small>{{ item.created_at }}</small>
-            <RouterLink v-if="item.shortcut" class="btn" :to="item.shortcut.to" @click.stop>{{ t(item.shortcut.label) }}</RouterLink>
+            <div v-if="item.shortcut" class="actions">
+              <RouterLink class="btn" :to="item.shortcut.to" @click.stop>{{ t(item.shortcut.label) }}</RouterLink>
+              <RouterLink v-if="item.shortcut.replyTo" class="btn btn-primary" :to="item.shortcut.replyTo"
+                @click.stop>{{ t('comments.reply') }}</RouterLink>
+            </div>
           </div>
         </li>
       </ul>

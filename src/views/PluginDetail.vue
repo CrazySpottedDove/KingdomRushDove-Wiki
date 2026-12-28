@@ -314,6 +314,7 @@ async function deletePlugin() {
             <div id="detail-comments-body">
               <PluginCommentsModal :key="plugin.entry" v-model="showComments" inline :entry="plugin.entry"
                 :plugin-name="plugin.name" :plugin-author="plugin.by" :comment-anchor="commentAnchor"
+                :reply-on-arrival="fromMessages && route.query.comments === 'reply'"
                 @count-change="(_, count) => { if (plugin) plugin.comment_count = count }" @need-login="auth.loginOpen = true" />
             </div>
           </section>

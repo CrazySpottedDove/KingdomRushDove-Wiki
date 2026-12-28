@@ -143,6 +143,7 @@ export const en: Record<MessageKey, string> = {
   'comments.unresolve': '↩ Undo',
   'comments.mark_resolved': '✅ Mark as fixed',
   'comments.reply': '↩ Reply',
+  'comments.reply_to': 'Reply to {name}',
   'comments.reply_placeholder': 'Reply… (Markdown supported)',
   'comments.no_comments': 'No comments yet — be the first to post!',
   'comments.unavailable': 'This comment is no longer available.',

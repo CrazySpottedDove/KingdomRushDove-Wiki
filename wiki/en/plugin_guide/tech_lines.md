@@ -1,82 +1,37 @@
-# Adding a Tech Line (Plugin)
+# Adding an upgrade line
 
-A tech line is a module returning `{techs = ..., patch = ...}`. It reuses the six base-game tech columns:
+Set `category = "upgrade"` in [config.lua](/wiki/plugin_guide). This example copies line 1 and changes the tier-two Eagle Eye range bonus while retaining the other nodes, prices and power bindings.
 
-`archers` / `barracks` / `mages` / `engineers` / `rain` / `reinforcements`
-
-## Tech line module
-
-Place it at `plugins/<entry>/tech_line.lua`:
+## Entry script dove_demo.lua
 
 ```lua
-local H = require("kr1.upgrades.upgrade_utils")
-local base_line = require("kr1.upgrades.line1")
-local T = H.T
+local plugin = {}
+function plugin:init(plugin_data)
+    local UP = require("kr1.upgrades")
+    local line = table.deepclone(UP.list["1"])
+    line.techs.archer_eagle_eye.range_factor = 1.30
+    UP.list.dove_demo = line
 
-local techs = {
-	demo_archer_range = {
-		class = "archers",
-		icon = 14,
-		level = 1,
-		price = 1,
-		range_factor = 1.05,
-		patch = function(UP, u)
-			H.scale_tower_attack_range(UP.archer_towers, u.range_factor)
-		end
-	},
-	demo_rain_cooldown = {
-		class = "rain",
-		icon = 21,
-		level = 3,
-		price = 2,
-		cooldown_reduction = 3,
-		patch = function(UP, u)
-			local ctrl = T("power_fireball_control")
-
-			ctrl.cooldown = ctrl.cooldown - u.cooldown_reduction
-		end
-	}
-}
-
-return {
-	techs = techs,
-	-- Runs whenever this line is selected. Use it for special effects, or for
-	-- content that must apply even at tech level 0.
-	patch = base_line.patch
-}
-```
-
-Fields:
-
-| Field | Description |
-|---|---|
-| `class` | Required; one of the six columns above; decides which column's level unlocks it |
-| `level` | Required; 1–6, the tech tier |
-| `price` | Required; purchase price, included in the total star cost |
-| `icon` | Required; atlas frame `Upgrades_Icons_XXXX`; other generations use `from_kr` to switch the prefix |
-| `patch` | Runs after purchase; signature `(UP, u)`, where `u` is this tech |
-
-`patch` only runs when `u.level <= UP.levels[u.class]` and the level does not exceed `UP.max_level`. Custom fields live directly on the tech table; read them as `u.xxx` inside `patch`.
-
-## Registration
-
-In the plugin entry's `init`:
-
-```lua
-local UP = require("kr1.upgrades")
-local ENTRY = "my_plugin"
-
-function hook:init(plugin_data)
-	UP.list[ENTRY] = require(ENTRY .. ".tech_line")
+    local i18n = require("i18n")
+    local strings = i18n.msgs[i18n.current_locale]
+    strings.UPGRADES_dove_demo = "Dove Demo"
+    for id in pairs(line.techs) do
+        for index, suffix in ipairs({"_NAME", "_DESCRIPTION"}) do
+            strings["UPGRADE_dove_demo_" .. id .. suffix] =
+                _("UPGRADE_1_" .. id .. suffix)
+        end
+    end
+    strings.UPGRADE_dove_demo_archer_eagle_eye_DESCRIPTION =
+        i18n.current_locale == "zh-Hans" and "箭塔射程提高 30%。" or "Archer range +30%."
 end
+return plugin
 ```
 
-The tech-line dropdown on the world map enumerates `UP.list` automatically; the title comes from `UPGRADES_$ENTRY`. Add it to the plugin text:
+## Custom nodes
 
-```lua
-UPGRADES_ENTRY = "Tech $ENTRY",
-```
+A line provides `techs` and `patch(UP)`. The line patch runs first and binds `user_power_1`, `user_power_2` and the reinforcement template. See `kr1/upgrades/line1.lua` through `line4.lua`.
 
-## Tip
-
-Use the base-game `kr1/upgrades/line*.lua` files as direct references.
+- Choose `archers`, `barracks`, `mages`, `engineers`, `rain` or `reinforcements` for `class`. Give each column levels 1–6.
+- `price` is the star cost, `icon` the frame number and `from_kr` the icon source.
+- Purchased nodes within the stage cap run `patch(UP, u)` in ascending level order, with ties sorted by node key. The current node `u` holds values such as the range factor.
+- Switch to Dove Demo on the map. Check the Eagle Eye tooltip and tier-two effect, then switch back to line 1 and verify its 25% bonus.

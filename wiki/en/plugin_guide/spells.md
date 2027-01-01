@@ -1,167 +1,86 @@
-# Adding a Spell
+# Adding a spell
 
-## Recommended file layout
+Set `category` to `"spell"`. This spell grants 10 gold when cast on valid ground. Supply the two scripts below plus the atlas and translations described in [Asset management](/wiki/plugin_guide/assets).
 
-```txt
-plugins/<entry>/
-├── <entry>.lua                 # register the spell, sound groups, UI atlas
-├── spell_my_plugin.lua         # spell module
-├── data/animations.lua
-└── assets/
-    ├── images/
-    ├── sounds/
-    ├── exoskeletons/
-    └── strings/
-```
+## Entry script dove_demo.lua
 
-## Registration
+Append the full module path. The selector and battle both use `spell_system`. Match the final component of the module path to `M.name`.
 
 ```lua
-local SPELLS = require("kr1.spell_system")
-local S = require("sound_db")
-local ENTRY = "my_plugin"
-
-function hook:init(plugin_data)
-	table.arrayensure(SPELLS.module_names, ENTRY .. ".spell_my_plugin")
-
-	S:register_groups(require(ENTRY .. ".assets.sounds.groups"))
-	S:register_sounds(require(ENTRY .. ".assets.sounds.sounds"))
+local plugin = {}
+function plugin:init(plugin_data)
+    local spells = require("spell_system")
+    table.arrayensure(spells.module_names, "dove_demo.dove_demo_grant")
+    local i18n = require("i18n")
+    i18n:merge_locales(i18n.current_locale, "dove_demo.assets.strings")
+    local map = require("screen_map")
+    map.plugin_required_textures.dove_demo_grant_ui = {
+        path = "dove_demo/assets/images", use_bytecode = false
+    }
 end
+return plugin
 ```
 
-## Module metadata
+## Spell module dove_demo_grant.lua
+
+Both scenes need `assets/images/dove_demo_grant_ui.lua`. Supply the button, pointer and portrait sprites in this group. When selected, the spell registers its controller for the third power during stage loading.
 
 ```lua
-local M = {}
+local M = {
+    name = "dove_demo_grant",
+    i18n = "POWER_DOVE_DEMO_GRANT",
+    control = "power_dove_demo_grant_control",
+    button_icon = "dove_demo_button",
+    pointer_icon = "dove_demo_pointer",
+    portrait = "dove_demo_portrait",
+    resources = {
+        game = {
+            required_textures = {}, required_sounds = {}, required_exoskeletons = {},
+            plugin_required_sounds = {}, plugin_required_exoskeletons = {},
+            plugin_required_textures = {
+                dove_demo_grant_ui = {path = "dove_demo/assets/images", use_bytecode = false}
+            }
+        }
+    }
+}
 
-M.name = "spell_my_plugin"
-M.i18n = "POWER_MY_PLUGIN_SPELL"
-M.control = "power_my_plugin_spell_control"
--- Button texture for the spell
-M.button_icon = "in_game_icon_power_my_plugin_spell"
--- In-match pointer style
-M.pointer_icon = "pointer_power_my_plugin_spell"
--- Spell portrait
-M.portrait = "power_portraits_big_my_plugin_spell"
--- Spell-name style
-M.name_style = {
-	font_name = "h",
-	font_size = 30,
-	color = {255, 255, 255, 255},
-	shaders = {"p_outline", "p_glow"},
-	shader_margin = 16
-}
--- Resources are declared per scene, using the same fields as that scene's required_*
--- (the base game only reads the game scene for spells)
-M.resources = {
-	game = {
-		-- Base-game textures used in a match
-		required_textures = {},
-		-- Plugin textures used in a match
-		plugin_required_textures = {
-			["go_power_my_plugin_spell"] = {
-				use_bytecode = false,
-				path = "my_plugin/assets/images"
-			}
-		},
-		-- Sounds used in a match
-		required_sounds = {},
-		-- Plugin sounds used in a match
-		plugin_required_sounds = {"my_plugin_spell_sounds"},
-		-- Exoskeletons used in a match
-		required_exoskeletons = {},
-		-- Plugin exoskeletons used in a match
-		plugin_required_exoskeletons = {
-			["my_plugin_spell_exo"] = {path = "my_plugin/assets/exoskeletons"}
-		}
-	}
-}
+function M.register_templates(E)
+    local GR = require("grid_db")
+    local bit = require("bit")
+    local sim = require("simulation")
+    local tt = E:register_t(M.control, "power_control_custom")
+    tt.cooldown = 40
+    tt.user_selection.can_select_point_fn = function(this, x, y, store)
+        return GR:cell_is(x, y, bit.bor(TERRAIN_LAND, TERRAIN_ICE))
+            and not GR:cell_is(x, y, TERRAIN_NOWALK)
+    end
+    tt.main_script.insert = function(this, store)
+        store.player_gold = store.player_gold + 10
+        return true
+    end
+    tt.main_script.update = function(this, store)
+        coroutine.yield()
+        sim:queue_remove_entity(this)
+    end
+    E:set_template("user_power_3", tt)
+end
+
+function M.apply(level)
+    local ctrl = require("entity_db"):get_template(M.control)
+    ctrl.cooldown = level >= 6 and 24 or level >= 4 and 30 or level >= 2 and 36 or 40
+end
 
 return M
 ```
 
-## Registering templates
+## Scaling and text
+
+The game calls `apply(level)` before upgrade patches. Average the first power and reinforcement levels, then apply the minimum of 1, maximum of 6 and the stage cap. Compare against thresholds to handle half steps. Test with both columns at 0, 2, 4 and 6, then check cooldown on a capped stage. Describe the tier-six effect in the long text.
 
 ```lua
-function M.register_templates(E)
-	local GR = require("grid_db")
-	local bit = require("bit")
-	local tt = E:register_t(M.control, "power_control_custom")
-
-	tt.main_script.insert = function(this, store)
-		-- Spawn soldiers, bullets, decals, modifiers
-		return true
-	end
-
-	tt.main_script.update = function(this, store)
-		coroutine.yield()
-		simulation:queue_remove_entity(this)
-	end
-
-	tt.user_selection.can_select_point_fn = function(this, x, y, store)
-		return GR:cell_is(x, y, bit.bor(TERRAIN_LAND, TERRAIN_ICE))
-			and not GR:cell_is(x, y, TERRAIN_NOWALK)
-	end
-
-	tt.cooldown = 40
-
-	E:set_template("user_power_3", tt)
-end
-```
-
-Prefix template names with the plugin name to avoid clashing with the base game.
-
-## Level
-
-The level is derived from the average of the rain and reinforcements techs, capped by the level's tech limit (the base game sets `SPELLS.max_level = 6`):
-
-```lua
-local max_lvl = math.min(store.level.max_upgrade_level or UP.max_level or SPELLS.max_level, 6)
-level = clamp(1, max_lvl, math.ceil(UP.levels.rain + UP.levels.reinforcements) / 2)
-```
-
-`M.apply(level)` runs before `UP:patch_templates`. Only change values and switches; do not register templates again:
-
-```lua
-function M.apply(level)
-	local E = require("entity_db")
-	local ctrl = E:get_template(M.control)
-
-	ctrl.cooldown = 40
-
-	if level >= 2 then
-		ctrl.cooldown = 36
-	end
-
-	if level >= 4 then
-		ctrl.cooldown = 30
-	end
-
-	if level >= 6 then
-		ctrl.cooldown = 24
-	end
-end
-```
-
-## Assets
-
-If the button, pointer and portrait live in a plugin UI atlas, add this in `init`:
-
-```lua
-local screen_map = require("screen_map")
-
-screen_map.plugin_required_textures["my_plugin_ui"] = {
-	use_bytecode = false,
-	path = ENTRY .. "/assets/images"
+return {
+    POWER_DOVE_DEMO_GRANT_NAME = "Supplies",
+    POWER_DOVE_DEMO_GRANT_DESCRIPTION = "Target the ground to gain 10 gold.",
+    POWER_DOVE_DEMO_GRANT_LARGE_DESCRIPTION = "Gain 10 gold. Cooldown 24 seconds."
 }
 ```
-
-## Text
-
-```lua
-POWER_MY_PLUGIN_SPELL_NAME = "Spell name",
-POWER_MY_PLUGIN_SPELL_DESCRIPTION = "Flavour text.",
-POWER_MY_PLUGIN_SPELL_LARGE_DESCRIPTION = "Cooldown 40s. Deals 120 damage and stuns for 2s.",
-```
-
-`_LARGE_DESCRIPTION` must describe the level-6 effect and match `apply(6)`. Merge the language table as described in [Asset Management](/wiki/plugin_guide/assets).

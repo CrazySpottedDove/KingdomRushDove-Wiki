@@ -18,6 +18,7 @@ plugins/<entry>/
 ## 注册
 
 ```lua
+local hook = {}
 local HEROES = require("heroes.registry")
 local NS = require("heroes.name_style")
 local ENTRY = "my_hero_plugin"
@@ -96,25 +97,27 @@ function hook:init(plugin_data)
 		}
 	})
 end
+return hook
 ```
 
 - `room.available` 用 `gen`（世代 id）+ `level`（该世代内的局部关卡号）描述解锁条件，例如 `kr5` 的第 16 关写 `{ mode = "level", gen = "kr5", level = 16 }`；无条件解锁写 `{ mode = "default" }`。
-- 旧的 `room.available_level`（全局关卡号）已不再支持，继续使用会在日志中报错并按无条件解锁处理。
-- 资源统一写在 `resources.game` / `resources.map` 中，字段与对应场景的 `required_*` 一致；旧的扁平 `required_textures` / `screen_map_*` 字段已移除。
+- 在 `resources.game` 声明战斗资源，`resources.map` 声明大地图和英雄殿堂资源。
 
 ## templates.lua
 
-正常写模板文件。该文件只会在将要进入局内，且携带了该英雄时被加载。建议脚本也写在这里，且不要污染 `scripts.lua`。
+英雄注册表按需调用 `ensure_template(name)`。在 `templates.lua` 顶层使用 `require("entity_db"):register_t("hero_x", "hero")` 注册同名模板，按 `kr1/heroes/hero_alleria/templates.lua` 补齐属性、技能和脚本。验证英雄殿堂预览、出战和重新进关。
 
 ## 文案
 
 ```lua
+return {
 HERO_X_NAME = "英雄名",
 HERO_X_DESCRIPTION = "英雄简介。",
 HERO_ROOM_X_SKILL_A_NAME = "技能名",
 HERO_ROOM_X_SKILL_A_DESC = "技能描述。",
 HERO_ROOM_X_ULTIMATE_NAME = "终极技",
 HERO_ROOM_X_ULTIMATE_DESC = "...",
+}
 ```
 
 `room_special_order` 的每项都要有对应 `_NAME/_DESC`。语言表按[资源管理](/wiki/plugin_guide/assets)的语言资源一节合并。

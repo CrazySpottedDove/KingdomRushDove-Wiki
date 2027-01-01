@@ -65,7 +65,7 @@ Arrays must be **contiguous and one-dimensional**, with number, boolean or strin
 
 - `key_label_map` (optional) supplies display labels as strings or locale maps. With the basic format alone, every visible parameter needs a label here.
 - `key_order_list` (optional) gives the display order for basic entries. When supplied, a basic entry needs both a label and a place in the list. Otherwise the game sorts entries by display label. `__config_ui` can also place fields independently of this list.
-- `__config_ui` (optional) supplies field labels, descriptions, choices, ordering, and groups. Game version `2.1.2.0` supports this field.
+- `__config_ui` (optional) supplies field labels, descriptions, choices, ordering, and groups.
 - `__default_config` is maintained by the game. It records the default parameter values used by Reset and by the update merge.
 
 ## Customising the panel with `__config_ui`
@@ -120,7 +120,7 @@ return {
 
 Groups placed in `order` preserve the declared category and `keys` order. Other named groups appear after the ordinary entries, sorted by group ID, with their categories and fields sorted by display title and label. You can also put `{ keys = { ... } }` directly in the array part of `groups` to place those fields after the explicit `order` entries, without category buttons.
 
-All labels, descriptions, choice captions, and category titles accept strings or locale maps. For a locale map, the game tries the current locale, then the default locale (`zh-Hans`), then the alphabetically first locale key. To support older game versions, you can keep a string-based `key_label_map` and a `key_order_list` alongside the new metadata.
+All labels, descriptions, choice captions, and category titles accept strings or locale maps. For a locale map, the game tries the current locale, then the default locale (`zh-Hans`), then the alphabetically first locale key.
 
 ### Nested groups
 
@@ -165,35 +165,22 @@ Each level follows the ordering rules above and selects the first category with 
 - Put shared fields in the parent’s `keys`. Both **Base stats** and **Skill stats** show `ranger_enabled`. Each field appears once along the selected path.
 - The panel remembers each category’s selection while open. Select **Skill stats**, switch to **Musketeers**, then return to **Rangers** to continue editing `ranger_poison`.
 
-## Reading the config inside your plugin
+## Read settings at startup
 
-The configuration file sits in the plugin root; require it with the `${entry}.` prefix:
+Save the example as `dove_demo_config.lua`. The installer reads configuration in a restricted environment. Return plain data and load dependencies in the entry script.
 
 ```lua
-local config = require("${entry}.${entry}_config")
-
-function hook:init(mod_data)
-	self.attack_cooldown = config.attack_cooldown
+local plugin = {}
+function plugin:init(plugin_data)
+    self.config = require("dove_demo.dove_demo_config")
 end
+return plugin
 ```
 
-The `${entry}.` prefix is mandatory: every file unique to a plugin directory must be required with it, otherwise identically named files in different plugins collide.
+## Applying and updating
 
-## Merge rules on update
+The panel stages edits. Apply in the manager saves them. Development directories store changes in the settings file. For ZIP installations the manager stores enabled state, priority and settings in `plugins/plugin_states.lua`. Use the same `require` in both cases.
 
-After a player has customised the configuration, a plugin update will **not** wipe their settings:
+Updates compare top-level fields against `__default_config`. Untouched values follow new defaults. Edited values of the same type persist, with arrays compared as a whole. If the default cooldown changes from 1 to 2, a custom 1.5 stays at 1.5 and an untouched 1 becomes 2. Keep types stable. Supply updated descriptions and groups in `__config_ui`.
 
-- The new version's `${entry}_config.lua` is merged with the player's local configuration.
-- Fields the player changed keep the player's values.
-- Fields the player never touched (still equal to the old defaults) take the new version's defaults.
-- Fields the player added locally, but which the new version lacks, are kept.
-- Fields newly added by the new version are merged in.
-- `__config_ui` follows the new plugin version. If the new package omits it, the old definition is removed.
-- Deciding whether a player "changed" a field relies on `__default_config`; for older plugins without that record the game falls back to "keep local values, only add new fields".
-
-## Conventions and gotchas
-
-- Put **only player-facing tunables** in the configuration file. Implementation constants — tier thresholds, special-case name lists, size caps — belong at the top of your plugin module, not in the player's face.
-- Use `snake_case` names. A field referenced by `fields`, `order`, or `groups` needs a value in the configuration table. A toggle can have the value `false`.
-- Keep parameter types stable where possible. Upgrades may retain a player-edited value in its previous type, so account for previously published formats when reading the configuration.
-- Apply in the config panel stages the edits. Apply in the plugin manager writes them to disk and processes the change under the hot-reload rules. See [🔥 Hot Reload](/wiki/plugin_guide/hot_reload).
+Implement [on_config_change](/wiki/plugin_guide/hot_reload) to receive live settings.

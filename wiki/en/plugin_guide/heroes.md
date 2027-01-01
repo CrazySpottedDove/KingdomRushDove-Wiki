@@ -18,6 +18,7 @@ plugins/<entry>/
 ## Registration
 
 ```lua
+local hook = {}
 local HEROES = require("heroes.registry")
 local NS = require("heroes.name_style")
 local ENTRY = "my_hero_plugin"
@@ -96,25 +97,27 @@ function hook:init(plugin_data)
 		}
 	})
 end
+return hook
 ```
 
 - `room.available` describes the unlock condition with `gen` (generation id) and `level` (local level index within that generation); e.g. level 16 of `kr5` is `{ mode = "level", gen = "kr5", level = 16 }`. Use `{ mode = "default" }` to unlock immediately.
-- The old `room.available_level` (global level number) is no longer supported; if present, it logs an error and the hero is treated as unlocked by default.
-- Resources are declared under `resources.game` / `resources.map`, using the same fields as that scene's `required_*`; the old flat `required_textures` / `screen_map_*` fields have been removed.
+- Declare battle assets in `resources.game` and map and Hero Room assets in `resources.map`.
 
 ## templates.lua
 
-Write the template file normally. It is loaded only when a match is about to start with this hero selected. Put the scripts here too; do not pollute `scripts.lua`.
+The registry calls `ensure_template(name)` on demand. Register the matching template at the top level of `templates.lua` with `require("entity_db"):register_t("hero_x", "hero")`. Follow `kr1/heroes/hero_alleria/templates.lua` for stats, powers and scripts. Test Hero Room previews, deployment and stage re-entry.
 
 ## Text
 
 ```lua
+return {
 HERO_X_NAME = "Hero name",
 HERO_X_DESCRIPTION = "Hero description.",
 HERO_ROOM_X_SKILL_A_NAME = "Skill name",
 HERO_ROOM_X_SKILL_A_DESC = "Skill description.",
 HERO_ROOM_X_ULTIMATE_NAME = "Ultimate",
 HERO_ROOM_X_ULTIMATE_DESC = "...",
+}
 ```
 
 Every entry in `room_special_order` needs matching `_NAME/_DESC` keys. Merge the language table as described in the language section of [Asset Management](/wiki/plugin_guide/assets).

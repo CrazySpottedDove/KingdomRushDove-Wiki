@@ -1,8 +1,8 @@
 # Making Custom Level Maps
 
-Custom levels in Dove are distributed as **map plugins**: package the map data as a plugin with `category = "level"` and the game shows it under "Custom Levels" in the level select screen, ready to play.
+Start with Create Plugin Map in the map editor. This example uses `demon_valley`. The editor creates an entry script, metadata, stage data, empty paths, an initial grid, campaign waves and wave settings. Add the cover, atlas, Heroic and Iron files as needed.
 
-This chapter uses the community map plugin **demon_valley** as the example and walks through the complete structure of a map plugin. The example plugin lives in `plugins/demon_valley/` inside your save directory.
+For a campaign, see [Adding a generation](/wiki/plugin_guide/generations).
 
 ## Directory structure
 
@@ -42,24 +42,21 @@ return {
 	version = "1.3",
 	desc = "General! Our scouts report that a remnant of Vez'nan's forces is massing in Demon Valley...",
 	url = "",
-	by = "ShiJianDiDa",
+	by = "your_account",
 	category = "level", -- level plugin; the custom level list identifies maps by this
 	enabled = true,     -- must be enabled to be scanned
 	priority = 0,
 }
 ```
 
-Key points:
-
-- `category` must be `"level"`, otherwise the map never shows up under "Custom Levels".
-- The custom level list reflects the plugins **loaded at runtime**: with hot reload interfaces, clicking "Apply" makes the map appear (and a hot unload removes it) immediately; plugins without those interfaces need a restart.
+The Plugin Maps list checks loaded plugins with `category = "level"` and a campaign wave file. Enable the plugin and apply changes.
 
 ## 2. Plugin entry: demon_valley.lua
 
-Map plugins need almost no hooks, so the entry file stays minimal (all map logic lives in the level script). To support hot load / hot unload (appearing in or disappearing from "Custom Levels" right after "Apply"), the entry provides `reload` and `unload` (the same template the in-game map editor generates for "Create plugin map"):
+The editor entry works for a standalone map. For global hooks, pair registration and cleanup as in [Hot reload](/wiki/plugin_guide/hot_reload).
 
 ```lua
-local hook = require("hook_utils"):new()
+local hook = {}
 
 function hook:init(plugin_data)
 	self.plugin_data = plugin_data
@@ -68,8 +65,8 @@ end
 -- Hot load: the module is a fresh instance, so reusing init is enough
 hook.reload = hook.init
 
--- Hot unload: a map plugin has no hooks to undo, so an empty body is fine
 function hook:unload(plugin_data)
+	self.plugin_data = nil
 end
 
 return hook
@@ -79,7 +76,7 @@ return hook
 
 The level script defines `init` and `update`:
 
-- `level:init(store)`: called while the level loads. Use it for map-specific tweaks - Demon Valley buffs the demon enemies here - or to insert custom entities. Note that template edits only affect the current match (the entity database is reloaded every time a level is entered).
+- `level:init(store)` runs after `required_templates` loads and before difficulty adjustments. Use full module paths such as `"demon_valley.templates.stage"`.
 - `level:update(store)`: the standard coroutine loop - insert the selected hero, then wait until every wave is finished and all enemies are gone.
 
 ```lua
@@ -89,7 +86,6 @@ local level = {}
 function level:init(store)
 	local E = require("entity_db")
 
-	-- Example: buff this map's enemies (Demon Valley actually changes many more)
 	local tt = E:get_template("enemy_demon_wolf")
 	tt.dodge.chance = 0.75
 end
@@ -109,7 +105,7 @@ return level
 ## 4. Level data: demon_valley_data.lua
 
 ```lua
--- (excerpt; see the plugin for the full file)
+local v = require("lib.klua.vector").v
 return {
 	entities_list = {
 		-- tower spot: template is the holder style, pos is a world coordinate
@@ -176,7 +172,7 @@ The thumbnail is shown on the custom level card and in the level select screen; 
 
 ## 6. Build grid and enemy paths
 
-- `demon_valley_grid.lua`: the build grid (terrain value matrix + origin) that decides where towers may be built.
+- `demon_valley_grid.lua` stores the terrain matrix and origin for movement and placement checks.
 - `demon_valley_paths.lua`: the enemy route (bezier curves + connections), made of `connections` / `curves` / `paths` / `active`.
 
 Both files are meant to be produced by the **in-game map editor** (main menu → options panel → "Map Editor") rather than written by hand.
@@ -234,16 +230,9 @@ return {
 
 Then register that group in `plugin_required_textures` of the level data (see section 4) and point the background entity at it with `["render.sprites[1].name"] = "demon_valley_bg"`.
 
-## 9. Workflow summary
+## Save and playtest
 
-1. Main menu → options panel → open "Map Editor" and use "Create plugin map" with an entry to generate the skeleton (all of the files above with minimal content).
-2. Draw in the map editor: build grid, enemy paths, tower spots / spawn points / defence points / background, and edit waves.
-3. Save: the editor writes the level data straight into the plugin directory under `plugins/<entry>/`.
-4. In the plugin manager, make sure the plugin is enabled (`category = "level"` puts it under the "Levels" category), then click "Apply" - the map appears under "Custom Levels" and is playable (restart the game if the plugin has no hot reload interfaces).
-5. To share it: enable developer mode (create `developer.lua` in your save directory with your account and password) and click "Upload" on your plugin in the plugin manager; other players can then download it from the "Levels" category of the plugin store.
-
-## Notes
-
-- Custom level progress (stars) is stored separately, so deleting a map plugin never affects your main save.
-- When the map plugin implements the hot reload interfaces, clicking "Apply" makes it appear in "Custom Levels" instantly (and removing it takes it away instantly); without them, installing or enabling requires a game restart.
-- If the map script edits templates, those edits only affect the current match and do not change the game permanently.
+1. Draw path 1 and place terrain, an entrance, an exit, tower spots and a background. Holders in `entities_list` define building spots. The grid defines terrain and walkability.
+2. Generate and save campaign waves in the wave tool. The initial campaign file has empty `groups`. Start with one group of goblins. Battle loading tries a matching TSV first, then Lua. The map list checks Lua files for available modes.
+3. Press **F3** on the map, enable the plugin and apply. Open Plugin Maps. Check the thumbnail, modes, first spawn, life loss and final wave completion.
+4. Set the author in `config.lua` to your account and follow the [publishing guide](/wiki/plugin_guide/developer).

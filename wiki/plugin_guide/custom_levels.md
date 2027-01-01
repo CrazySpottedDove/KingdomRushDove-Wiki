@@ -1,8 +1,8 @@
 # 自制关卡地图制作
 
-Dove 版的自制关卡以**地图插件**的形式分发：只要把地图数据打包成一个 `category = "level"` 的插件，游戏就会在选关界面的「自制关卡」中展示并允许游玩。
+从地图编辑器的「创建插件地图」开始，用 `demon_valley` 作为示例 entry。编辑器会生成插件入口、配置、关卡数据、空路径、初始网格、战役波次和波次配置。下面的封面、图集、英雄与钢铁模式文件按需添加。
 
-本章以社区地图插件 **demon_valley（恶魔山谷）** 为范例，讲解一个地图插件的完整结构与制作方法。范例插件位于存档目录的 `plugins/demon_valley/`。
+制作多关战役见[添加代际](/wiki/plugin_guide/generations)。
 
 ## 目录结构
 
@@ -26,7 +26,7 @@ demon_valley/
     ├── waves/
     │   ├── demon_valley_waves_campaign.lua  # 战役出怪（必需）
     │   ├── demon_valley_waves_heroic.lua    # 英雄模式出怪（可选）
-    │   └── demon_valley_waves_iron.lua      # 铁人模式出怪（可选）
+    │   └── demon_valley_waves_iron.lua      # 钢铁模式出怪（可选）
     └── waveconfigs/
         ├── demon_valley_waves_campaign_config.lua
         ├── demon_valley_waves_heroic_config.lua
@@ -42,24 +42,21 @@ return {
 	version = "1.3",
 	desc = "将军！我们的哨兵发现，维兹南的一支残部在恶魔山谷中集结……",
 	url = "",
-	by = "时间滴答",
-	category = "level", -- 关卡类插件，自制关卡列表以此识别
+	by = "your_account",
+	category = "level", -- 关卡类插件，插件地图列表以此识别
 	enabled = true,     -- 必须启用才会被扫描
 	priority = 0,
 }
 ```
 
-要点：
-
-- `category` 必须为 `"level"`，否则不会出现在「自制关卡」中。
-- 自制关卡列表以**运行时已加载插件**为准：插件实现热重载接口时，点「应用」热加载后立即出现在列表中、热卸载后立即移除；未实现热重载接口的插件仍需重启后生效。
+「插件地图」列出已加载且 `category = "level"`、带战役波次文件的插件。启用后点击「应用」，按提示完成加载。
 
 ## 二、插件入口 demon_valley.lua
 
-地图插件几乎不需要钩子，入口文件保持最简即可（地图逻辑都在关卡脚本里）。为了让地图插件支持热加载 / 热卸载（点「应用」后立即出现在 / 移出「自制关卡」列表），入口文件提供 `reload` 与 `unload` 接口（与游戏内地图编辑器「创建插件地图」生成的模板一致）：
+编辑器生成的入口适用于纯地图。添加全局钩子后，按[热重载](/wiki/plugin_guide/hot_reload)的方式配对撤销。
 
 ```lua
-local hook = require("hook_utils"):new()
+local hook = {}
 
 function hook:init(plugin_data)
 	self.plugin_data = plugin_data
@@ -68,8 +65,8 @@ end
 -- 热加载：模块是全新实例，直接复用 init 即可
 hook.reload = hook.init
 
--- 热卸载：地图插件没有需要撤销的钩子，保持空实现即可
 function hook:unload(plugin_data)
+	self.plugin_data = nil
 end
 
 return hook
@@ -79,7 +76,7 @@ return hook
 
 关卡脚本定义 `init` 与 `update` 两个方法：
 
-- `level:init(store)`：关卡加载时调用。可以做本图特有的调整，比如恶魔山谷在这里强化了恶魔军团的敌人模板；也可以插入自定义实体。注意：对模板的修改只作用于本次对局（每次进入关卡实体库都会重新加载）。
+- `level:init(store)` 在本关 `required_templates` 加载后、难度调整前执行。关卡专用模板填写完整模块路径，例如 `"demon_valley.templates.stage"`。
 - `level:update(store)`：以协程运行的标准循环——插入选中的英雄，并等待所有波次结束、敌人清空。
 
 ```lua
@@ -89,7 +86,6 @@ local level = {}
 function level:init(store)
 	local E = require("entity_db")
 
-	-- 示例：强化本图的敌人（恶魔山谷实际修改了更多敌人）
 	local tt = E:get_template("enemy_demon_wolf")
 	tt.dodge.chance = 0.75
 end
@@ -109,7 +105,7 @@ return level
 ## 四、关卡数据 demon_valley_data.lua
 
 ```lua
---（节选，完整内容见插件实际文件）
+local v = require("lib.klua.vector").v
 return {
 	entities_list = {
 		-- 塔位：template 为塔座样式，pos 为世界坐标
@@ -128,7 +124,7 @@ return {
 	level_mode_overrides = {
 		{},
 		{},
-		{ locked_towers = { "tower_build_barrack" } }, -- 铁人模式锁兵营
+		{ locked_towers = { "tower_build_barrack" } }, -- 钢铁模式锁兵营
 	},
 	level_terrain_style = "tower_holder_wasteland",
 	locked_hero = false,
@@ -154,7 +150,7 @@ return {
 | `level_terrain_style` | 塔座样式，如 `tower_holder_wasteland`（荒原）、`tower_holder_grass`（草地） |
 | `max_upgrade_level` | 科技上限（恶魔山谷为 6） |
 | `locked_hero` | 是否禁用英雄 |
-| `level_mode_overrides` | 各模式覆盖：`[2]` 英雄模式、`[3]` 铁人模式；铁人模式可 `locked_towers` 锁塔 |
+| `level_mode_overrides` | 各模式覆盖：`[2]` 英雄模式、`[3]` 钢铁模式；钢铁模式可 `locked_towers` 锁塔 |
 | `nav_mesh` | 塔位导航网格（由地图编辑器生成） |
 | `required_textures` / `required_sounds` | 引用的本体资源组（敌人贴图、场景、音乐等） |
 | `plugin_required_textures` | 插件自带纹理组注册：`组名 = { path = "<entry>/assets/images", use_bytecode = false }` |
@@ -172,18 +168,18 @@ return {
 }
 ```
 
-缩略图会在自制关卡卡片与选关界面展示，支持 `.dds` / `.astc` / `.png` / `.jpg`。
+缩略图会在插件地图卡片与选关界面展示，支持 `.dds` / `.astc` / `.png` / `.jpg`。
 
 ## 六、建造网格与敌人路径
 
-- `demon_valley_grid.lua`：建造网格（地形值矩阵 + 原点），决定哪里可以造塔。
+- `demon_valley_grid.lua` 保存地形矩阵和原点，影响单位移动及落点判断。
 - `demon_valley_paths.lua`：敌人行进路线（贝塞尔曲线 + 连接关系），包含 `connections` / `curves` / `paths` / `active` 四个部分。
 
 这两个文件强烈建议通过**游戏内置的地图编辑器**绘制生成（主界面 → 选项面板 → 「地图编辑器」），不要手写。
 
 ## 七、波次与波次配置
 
-- `data/waves/<entry>_waves_campaign.lua`：实际出怪数据（游戏运行时读取）。`campaign` 文件是**必需**的——自制关卡列表要求存在该文件；`heroic` / `iron` 文件可选，存在时选关界面会显示对应模式标签。
+- `data/waves/<entry>_waves_campaign.lua`：实际出怪数据（游戏运行时读取）。`campaign` 文件是**必需**的——插件地图列表要求存在该文件；`heroic` / `iron` 文件可选，存在时选关界面会显示对应模式标签。
 - `data/waveconfigs/<entry>_waves_<mode>_config.lua`：波次策划配置，地图编辑器的波次工具用它生成具体的出怪文件。
 
 ```lua
@@ -234,16 +230,9 @@ return {
 
 然后在关卡数据的 `plugin_required_textures` 中注册该组（见第四节），背景实体用 `["render.sprites[1].name"] = "demon_valley_bg"` 引用。
 
-## 九、制作流程总结
+## 保存和试玩
 
-1. 主界面 → 选项面板 → 打开「地图编辑器」，使用「创建插件地图」输入 entry 生成骨架（会自动生成上述全部文件与最简内容）。
-2. 在地图编辑器中绘制：建造网格、敌人路径、放置塔位 / 出怪点 / 防守点 / 背景，编辑波次。
-3. 保存：编辑器会把关卡数据直接写入 `plugins/<entry>/` 下的插件目录。
-4. 在插件管理器中确认插件已启用（`category = "level"` 会自动归入「关卡」分类），点「应用」后即可在「自制关卡」中看到并游玩（未实现热重载接口时需重启游戏）。
-5. 想分享给其他玩家：开启开发者模式（存档目录下建立 `developer.lua` 填写账号密码），在插件管理器中选中自己的插件点击「上传」；玩家即可在插件商店的「关卡」分类下载安装。
-
-## 注意事项
-
-- 自制关卡的进度（星星）单独记录，删除地图插件不会影响本体存档。
-- 地图插件实现热重载接口时，点「应用」即可即时出现在「自制关卡」列表中（卸载则即时移除）；未实现热重载接口时，安装 / 启用后需要重启游戏。
-- 若地图脚本修改了模板，修改只作用于本次对局，不会永久改变游戏。
+1. 在编辑器里画出路径 1，设置地形、出怪点、终点、塔位和背景。塔位由 `entities_list` 的塔座决定，网格定义地形和通行区域。
+2. 在波次工具里生成并保存战役出怪。初始战役文件的 `groups` 为空，先用一组哥布林检查路径。对局优先加载可用的同名 TSV，再读 Lua。地图列表按 Lua 文件判断可用模式。
+3. 大地图按 **F3**，启用插件并应用。打开「插件地图」，核对缩略图和模式，检查第一波、漏怪扣血和最后一波结算。
+4. 在 `config.lua` 中把作者改为自己的账号，按[发布流程](/wiki/plugin_guide/developer)打包。

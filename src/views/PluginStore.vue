@@ -982,7 +982,7 @@ watch(
       </PluginCard>
     </CatalogLayout>
 
-    <PluginUpload v-show="storeView === 'plugins' && uploadVisible" id="plugin-upload" @uploaded="fetchPage">
+    <PluginUpload @resumed="showUpload = true" v-show="storeView === 'plugins' && uploadVisible" id="plugin-upload" @uploaded="fetchPage">
       <button v-if="!auth.isAdmin" type="button" class="btn" @click="openDevPlugins">{{ t('store.dev_manage.button') }}</button>
     </PluginUpload>
 

@@ -23,14 +23,16 @@ export async function uploadPluginCover(entry: string, file: File, headers: Reco
   const resp = await fetch(`/plugins/${encodeURIComponent(entry)}/cover`, {
     method: 'POST', headers, body: file,
   })
-  if (resp.ok) {
-    const revision = Date.now()
-    coverRevisions.set(entry, revision)
-    try {
-      sessionStorage.setItem('krdove_cover_' + entry, String(revision))
-    } catch { /* In-memory revisions still work when storage is blocked. */ }
-  }
+  if (resp.ok && resp.status !== 202) refreshPluginCover(entry)
   return resp
+}
+
+export function refreshPluginCover(entry: string) {
+  const revision = Date.now()
+  coverRevisions.set(entry, revision)
+  try {
+    sessionStorage.setItem('krdove_cover_' + entry, String(revision))
+  } catch { /* In-memory revisions still work when storage is blocked. */ }
 }
 
 const DOWNLOAD_PLATFORMS = [

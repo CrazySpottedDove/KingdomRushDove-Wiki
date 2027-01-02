@@ -471,7 +471,7 @@ watch(targetUser, (_, __, onCleanup) => {
           <button type="button" class="btn" @click="toggleManageMode">{{ t('dev.manage_plugins') }}</button>
         </template>
         <template v-if="isOwnProfile" #manage>
-          <PluginUpload v-show="showUpload" id="profile-plugin-upload" @uploaded="catalog?.reload()" />
+          <PluginUpload @resumed="showUpload = true" v-show="showUpload" id="profile-plugin-upload" @uploaded="catalog?.reload()" />
           <div v-if="manageMode" id="manageToolbar" class="manage-toolbar">
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <button class="btn" @click="selectAllPlugins">{{ t('store.admin.select_all') }}</button>

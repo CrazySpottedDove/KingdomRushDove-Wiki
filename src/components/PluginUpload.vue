@@ -2,9 +2,9 @@
 import { computed, ref, useId, watch } from 'vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
-import { PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL, uploadPluginCover } from '../utils/plugins'
+import { PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL, refreshPluginCover, uploadPluginCover } from '../utils/plugins'
 
-const emit = defineEmits<{ uploaded: [] }>()
+const emit = defineEmits<{ uploaded: [], resumed: [] }>()
 const auth = useAuthStore()
 const id = useId()
 const zip = ref<File>()
@@ -39,60 +39,165 @@ function dropFile(kind: 'zip' | 'cover', event: DragEvent) {
   selectFile(kind, event.dataTransfer?.files[0])
 }
 
+interface JobRef {
+  job_id: string
+  entry: string
+  mode: 'full' | 'cover'
+}
+
+interface Job extends JobRef {
+  message: string
+  outcome?: 'success' | 'error'
+}
+
+const jobs = ref<Job[]>([])
+const prefix = (user: string) => 'krd_upload:' + encodeURIComponent(user) + ':'
+let generation = 0
+
+// Keep only the job reference. The server checks ownership on every poll.
+function track(user: string, session: number, { job_id, entry, mode }: JobRef) {
+  try {
+    localStorage.setItem(prefix(user) + job_id, JSON.stringify({ entry, mode }))
+  } catch { /* Polling still works without storage. */ }
+  if (session === generation && !jobs.value.some(job => job.job_id === job_id)) {
+    jobs.value = jobs.value.filter(job => !job.outcome || job.entry !== entry || job.mode !== mode)
+    jobs.value.unshift({ job_id, entry, mode, message: t('store.upload.accepted') })
+  }
+}
+
+watch(() => auth.userAuth, (user, _, onCleanup) => {
+  const session = ++generation
+  jobs.value = []
+  busy.value = false
+  status.value = ''
+  zip.value = cover.value = undefined
+  if (!user) return
+  const key = prefix(user.username)
+  try {
+    for (const name of Object.keys(localStorage)) {
+      if (!name.startsWith(key)) continue
+      const job_id = name.slice(key.length)
+      if (!/^[a-f0-9-]{36}$/.test(job_id)) continue
+      const { entry, mode } = JSON.parse(localStorage.getItem(name) || '{}')
+      if (typeof entry === 'string' && (mode === 'full' || mode === 'cover')) {
+        jobs.value.push({ job_id, entry, mode, message: t('store.upload.accepted') })
+      }
+    }
+  } catch { /* Storage may be unavailable. */ }
+  if (jobs.value.length) emit('resumed')
+
+  let timer: number
+  let polling = false
+  const stop = watch(() => jobs.value.some(job => !job.outcome), pending => {
+    if (pending && !polling) void poll()
+  }, { immediate: true })
+  onCleanup(() => {
+    generation++
+    stop()
+    window.clearTimeout(timer)
+  })
+  async function poll() {
+    polling = true
+    for (const job of jobs.value.filter(item => !item.outcome)) {
+      if (session !== generation) return
+      try {
+        const resp = await fetch('/plugins/upload/jobs/' + job.job_id, {
+          headers: auth.bearerHeaders(), cache: 'no-store', signal: AbortSignal.timeout?.(15000),
+        })
+        if (session !== generation) return
+        if (resp.status === 401) {
+          auth.clearUserAuth()
+          return
+        }
+        if (resp.status === 404) {
+          job.outcome = 'error'
+          job.message = t('store.upload.expired')
+        } else {
+          if (!resp.ok) throw new Error(String(resp.status))
+          const result = await resp.json()
+          if (session !== generation) return
+          if (result.state === 'queued' || result.state === 'running') {
+            job.message = job.mode === 'cover' ? t('store.upload.cover_pending')
+              : result.state === 'queued' ? t('store.upload.queued', { count: result.ahead ?? 0 })
+              : t('store.upload.checking')
+            continue
+          }
+          if (result.state === 'succeeded') {
+            job.outcome = 'success'
+            job.message = job.mode === 'cover' ? t('store.upload.cover_done') : t('store.upload.published')
+            if (job.mode === 'cover') refreshPluginCover(job.entry)
+            emit('uploaded')
+          } else if (result.state === 'failed') {
+            job.outcome = 'error'
+            job.message = result.error || String(result.code)
+          } else throw new Error('Unknown upload state')
+        }
+        try { localStorage.removeItem(key + job.job_id) } catch { /* optional */ }
+      } catch {
+        job.message = t('store.upload.retry')
+      }
+    }
+    if (session !== generation) return
+    polling = jobs.value.some(job => !job.outcome)
+    if (polling) timer = window.setTimeout(poll, 3000)
+  }
+}, { immediate: true })
+
 async function upload() {
   if (busy.value || coverTooLarge.value) return
-  const token = auth.userAuth?.token
+  const user = auth.userAuth
   statusType.value = 'error'
-  if (!token) {
-    status.value = t('store.need_login')
-    return
-  }
-  if (!zip.value) {
-    status.value = t('store.select_zip')
+  if (!user || !zip.value) {
+    status.value = t(!user ? 'store.need_login' : 'store.select_zip')
     return
   }
 
-  const headers = auth.bearerHeaders()
+  const session = generation
+  const headers = { ...auth.bearerHeaders(), 'X-Upload-Async': '1' }
+  const image = cover.value
   busy.value = true
   statusType.value = undefined
   status.value = t('store.uploading')
   try {
     const resp = await fetch('/plugins/upload', { method: 'POST', headers, body: zip.value })
     if (!resp.ok) {
+      if (session !== generation) return
       statusType.value = 'error'
       if (resp.status === 401) {
-        if (auth.userAuth?.token === token) auth.clearUserAuth()
+        auth.clearUserAuth()
         status.value = t('store.login_expired')
       } else {
-        status.value = '❌ ' + await resp.text()
+        const reason = await resp.text()
+        if (session === generation) status.value = reason || String(resp.status)
       }
       return
     }
 
-    const { entry } = await resp.json()
-    let coverError = ''
-    if (cover.value && entry) {
+    const job = await resp.json()
+    track(user.username, session, job)
+    if (session !== generation) return
+    zip.value = undefined
+    status.value = ''
+    if (image) {
       status.value = t('store.uploading_cover')
       try {
-        const result = await uploadPluginCover(entry, cover.value, headers)
-        if (!result.ok) coverError = await result.text() || String(result.status)
+        const result = await uploadPluginCover(job.entry, image, { ...headers, 'X-Upload-After': job.job_id })
+        if (!result.ok) throw new Error(await result.text() || String(result.status))
+        track(user.username, session, await result.json())
+        if (session === generation) status.value = ''
       } catch (error) {
-        coverError = String(error)
+        if (session !== generation) return
+        statusType.value = 'error'
+        status.value = t('store.upload.cover_failed', { error: String(error) })
       }
     }
-
-    zip.value = undefined
-    cover.value = undefined
-    statusType.value = coverError ? 'error' : 'success'
-    status.value = coverError
-      ? t('store.upload.cover_failed', { error: coverError })
-      : t('store.upload_ok')
-    emit('uploaded')
+    if (session === generation) cover.value = undefined
   } catch (error) {
+    if (session !== generation) return
     statusType.value = 'error'
     status.value = t('common.network_error_detail', { error: error instanceof Error ? error.message : String(error) })
   } finally {
-    busy.value = false
+    if (session === generation) busy.value = false
   }
 }
 </script>
@@ -134,6 +239,11 @@ async function upload() {
         <button type="button" class="btn" @click="cover = undefined">{{ t('store.upload.remove_cover') }}</button>
       </template>
       <span v-else class="upload-status" :class="statusType" role="status">{{ status }}</span>
+    </div>
+    <div aria-live="polite">
+      <div v-for="job in jobs" :key="job.job_id" class="upload-status" :class="job.outcome">
+        <strong>{{ job.entry }}</strong> · {{ job.message }}
+      </div>
     </div>
     <p class="upload-hint" v-html="t('store.help.pkg')"></p>
   </form>

@@ -11,7 +11,7 @@ import { formatBytes } from '../utils/format'
 import { mdToHtml } from '../utils/markdown'
 import {
   getCategory, pluginCommentAnchor, pluginCoverRevision, pluginPackages, uploadPluginCover,
-  PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL, type Plugin,
+  PLUGIN_UPLOAD_MAX_BYTES, PLUGIN_UPLOAD_MAX_LABEL, type Plugin,
 } from '../utils/plugins'
 
 const route = useRoute()
@@ -159,8 +159,8 @@ async function changeCover() {
   if (!item || !isAuthor.value || uploadingCover.value || deleting.value) return
   const file = await pickImage()
   if (!file || plugin.value !== item || auth.userAuth !== session || uploadingCover.value || deleting.value) return
-  if (file.size > PLUGIN_COVER_MAX_BYTES) {
-    coverStatus.value = { error: true, text: t('store.cover_too_large', { limit: PLUGIN_COVER_MAX_LABEL }) }
+  if (file.size > PLUGIN_UPLOAD_MAX_BYTES) {
+    coverStatus.value = { error: true, text: t('store.cover_too_large', { limit: PLUGIN_UPLOAD_MAX_LABEL }) }
     return
   }
   uploadingCover.value = true

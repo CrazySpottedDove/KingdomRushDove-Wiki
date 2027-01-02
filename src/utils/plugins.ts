@@ -1,10 +1,10 @@
 import { computed, reactive } from 'vue'
 import { locale, t } from '../i18n'
-import { formatBytes } from './format'
 
-// Match the server's request limit before the cover is resized and encoded.
-export const PLUGIN_COVER_MAX_BYTES = 100 * 1024 * 1024
-export const PLUGIN_COVER_MAX_LABEL = formatBytes(PLUGIN_COVER_MAX_BYTES)
+export const PLUGIN_UPLOAD_MAX_BYTES = 2 * 1024 ** 3
+export const PLUGIN_UPLOAD_MAX_LABEL = '2 GiB'
+const CHUNK_SIZE = 8 * 1024 ** 2
+export const CHUNK_THRESHOLD = 48 * 1024 ** 2
 
 // Covers are shared by both branches and can change without a new plugin version.
 const coverRevisions = reactive(new Map<string, number>())
@@ -19,10 +19,70 @@ export function pluginCoverRevision(entry: string) {
   }
 }
 
-export async function uploadPluginCover(entry: string, file: File, headers: Record<string, string>) {
-  const resp = await fetch(`/plugins/${encodeURIComponent(entry)}/cover`, {
-    method: 'POST', headers, body: file,
+type UploadProgress = (percent: number) => void
+
+async function putChunk(url: string, body: Blob, headers: Record<string, string>) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(url, { method: 'PUT', headers, body, signal: AbortSignal.timeout(180_000) })
+      if (attempt === 2 || (response.status < 500 && ![408, 409, 429].includes(response.status))) return response
+    } catch (error) {
+      if (attempt === 2) throw error
+    }
+    await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt))
+  }
+}
+
+export async function uploadPluginFile(
+  file: File, headers: Record<string, string>, progress?: UploadProgress, coverEntry?: string,
+) {
+  if (file.size > PLUGIN_UPLOAD_MAX_BYTES) {
+    throw new Error(t(coverEntry ? 'store.cover_too_large' : 'store.zip_too_large', { limit: PLUGIN_UPLOAD_MAX_LABEL }))
+  }
+  if (file.size < CHUNK_THRESHOLD) {
+    const url = coverEntry ? '/plugins/' + encodeURIComponent(coverEntry) + '/cover' : '/plugins/upload'
+    return fetch(url, { method: 'POST', headers, body: file })
+  }
+
+  const base = '/plugins/upload/chunked/'
+  const count = Math.ceil(file.size / CHUNK_SIZE)
+  const start = await fetch(base + 'start', {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      mode: coverEntry ? 'cover' : 'full', entry: coverEntry, async_upload: headers['X-Upload-Async'] === '1',
+      total_size: file.size, total_chunks: count,
+    }),
   })
+  if (!start.ok) return start
+  const { upload_id } = await start.json()
+  const session = base + encodeURIComponent(upload_id)
+  let completed = false
+  try {
+    for (let i = 0; i < count; i++) {
+      const end = Math.min(file.size, (i + 1) * CHUNK_SIZE)
+      const response = await putChunk(session + '/' + i, file.slice(i * CHUNK_SIZE, end), headers)
+      if (!response.ok) return response
+      progress?.(Math.floor(end / file.size * 100))
+    }
+    // Only retry a busy assembler. A lost acknowledgement may already have queued the job.
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(session + '/complete', { method: 'POST', headers })
+      if (response.status !== 429 || attempt === 4) {
+        completed = response.ok
+        return response
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000 * 2 ** attempt))
+    }
+  } finally {
+    if (!completed) void fetch(session, { method: 'DELETE', headers }).catch(() => {})
+  }
+}
+
+export async function uploadPluginCover(
+  entry: string, file: File, headers: Record<string, string>, progress?: UploadProgress,
+) {
+  const resp = await uploadPluginFile(file, headers, progress, entry)
   if (resp.ok && resp.status !== 202) refreshPluginCover(entry)
   return resp
 }

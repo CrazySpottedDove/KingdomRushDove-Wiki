@@ -2,14 +2,15 @@
 import { computed, ref, useId, watch } from 'vue'
 import { t } from '../i18n'
 import { useAuthStore } from '../stores/auth'
-import { PLUGIN_COVER_MAX_BYTES, PLUGIN_COVER_MAX_LABEL, refreshPluginCover, uploadPluginCover } from '../utils/plugins'
+import { CHUNK_THRESHOLD, uploadPluginFile, PLUGIN_UPLOAD_MAX_BYTES, PLUGIN_UPLOAD_MAX_LABEL, refreshPluginCover, uploadPluginCover } from '../utils/plugins'
 
 const emit = defineEmits<{ uploaded: [], resumed: [] }>()
 const auth = useAuthStore()
 const id = useId()
 const zip = ref<File>()
 const cover = ref<File>()
-const coverTooLarge = computed(() => (cover.value?.size ?? 0) > PLUGIN_COVER_MAX_BYTES)
+const zipTooLarge = computed(() => (zip.value?.size ?? 0) > PLUGIN_UPLOAD_MAX_BYTES)
+const coverTooLarge = computed(() => (cover.value?.size ?? 0) > PLUGIN_UPLOAD_MAX_BYTES)
 const coverPreview = ref('')
 const dragging = ref<'zip' | 'cover'>()
 const busy = ref(false)
@@ -17,7 +18,7 @@ const status = ref('')
 const statusType = ref<'success' | 'error'>()
 
 watch(cover, (file, _, onCleanup) => {
-  coverPreview.value = file && !coverTooLarge.value ? URL.createObjectURL(file) : ''
+  coverPreview.value = file && file.size < CHUNK_THRESHOLD ? URL.createObjectURL(file) : ''
   const url = coverPreview.value
   if (url) onCleanup(() => URL.revokeObjectURL(url))
 })
@@ -144,7 +145,7 @@ watch(() => auth.userAuth, (user, _, onCleanup) => {
 }, { immediate: true })
 
 async function upload() {
-  if (busy.value || coverTooLarge.value) return
+  if (busy.value || zipTooLarge.value || coverTooLarge.value) return
   const user = auth.userAuth
   statusType.value = 'error'
   if (!user || !zip.value) {
@@ -159,7 +160,9 @@ async function upload() {
   statusType.value = undefined
   status.value = t('store.uploading')
   try {
-    const resp = await fetch('/plugins/upload', { method: 'POST', headers, body: zip.value })
+    const resp = await uploadPluginFile(zip.value, headers, percent => {
+      if (session === generation) status.value = t('store.uploading') + ' ' + percent + '%'
+    })
     if (!resp.ok) {
       if (session !== generation) return
       statusType.value = 'error'
@@ -181,7 +184,9 @@ async function upload() {
     if (image) {
       status.value = t('store.uploading_cover')
       try {
-        const result = await uploadPluginCover(job.entry, image, { ...headers, 'X-Upload-After': job.job_id })
+        const result = await uploadPluginCover(job.entry, image, { ...headers, 'X-Upload-After': job.job_id }, percent => {
+          if (session === generation) status.value = t('store.uploading_cover') + ' ' + percent + '%'
+        })
         if (!result.ok) throw new Error(await result.text() || String(result.status))
         track(user.username, session, await result.json())
         if (session === generation) status.value = ''
@@ -207,7 +212,7 @@ async function upload() {
     <h2>{{ t('store.upload.title') }}</h2>
     <div class="upload-row">
       <div class="upload-col">
-        <label :for="id + '-zip'">{{ t('store.upload.zip_label') }}</label>
+        <label :for="id + '-zip'">{{ t('store.upload.zip_label', { limit: PLUGIN_UPLOAD_MAX_LABEL }) }}</label>
         <div class="drop-zone" :class="{ 'has-file': zip, dragover: dragging === 'zip' && !busy }"
           @dragover.prevent="dragging = 'zip'" @dragleave="dragging = undefined" @drop.prevent="dropFile('zip', $event)">
           <input :id="id + '-zip'" type="file" accept=".zip" :disabled="busy"
@@ -218,7 +223,7 @@ async function upload() {
         </div>
       </div>
       <div class="upload-col">
-        <label :for="id + '-cover'">{{ t('store.upload.cover_label', { limit: PLUGIN_COVER_MAX_LABEL }) }}</label>
+        <label :for="id + '-cover'">{{ t('store.upload.cover_label', { limit: PLUGIN_UPLOAD_MAX_LABEL }) }}</label>
         <div class="drop-zone" :class="{ 'has-file': cover, dragover: dragging === 'cover' && !busy }"
           @dragover.prevent="dragging = 'cover'" @dragleave="dragging = undefined" @drop.prevent="dropFile('cover', $event)">
           <input :id="id + '-cover'" type="file" accept="image/*" :disabled="busy"
@@ -226,16 +231,18 @@ async function upload() {
             @click="($event.target as HTMLInputElement).value = ''" />
           <div class="cover-preview">
             <img v-if="coverPreview" :src="coverPreview" :alt="t('store.upload.cover_preview')" />
+            <span v-else-if="cover" class="drop-zone-label">{{ cover.name }}</span>
             <span v-else aria-hidden="true">🖼</span>
           </div>
         </div>
       </div>
     </div>
     <div class="upload-actions">
-      <button type="submit" class="btn btn-primary" :disabled="busy || coverTooLarge">{{ t('store.upload.submit') }}</button>
+      <button type="submit" class="btn btn-primary" :disabled="busy || zipTooLarge || coverTooLarge">{{ t('store.upload.submit') }}</button>
       <slot />
-      <template v-if="coverTooLarge">
-        <span class="upload-status error" role="alert">{{ t('store.cover_too_large', { limit: PLUGIN_COVER_MAX_LABEL }) }}</span>
+      <span v-if="zipTooLarge" class="upload-status error" role="alert">{{ t('store.zip_too_large', { limit: PLUGIN_UPLOAD_MAX_LABEL }) }}</span>
+      <template v-else-if="coverTooLarge">
+        <span class="upload-status error" role="alert">{{ t('store.cover_too_large', { limit: PLUGIN_UPLOAD_MAX_LABEL }) }}</span>
         <button type="button" class="btn" @click="cover = undefined">{{ t('store.upload.remove_cover') }}</button>
       </template>
       <span v-else class="upload-status" :class="statusType" role="status">{{ status }}</span>
